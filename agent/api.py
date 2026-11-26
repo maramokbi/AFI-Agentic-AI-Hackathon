@@ -1,7 +1,8 @@
 """API de Dalila (M3 : version factice).
 
-Le format suit contracts.md, section 2 : POST /carte/chatbot.
+Le format suit contracts.md : POST /carte/chatbot.
 Lancement : uvicorn agent.api:app --reload --port 8000
+Test      : http://localhost:8000/docs
 """
 
 from typing import Any, Literal, Optional
@@ -62,8 +63,8 @@ def chatbot(demande: Demande) -> Reponse:
     """Réponse figée : sert à P4 pour brancher le widget avant que l'agent existe."""
     return Reponse(
         message="Voici une zone adaptée : [[ZONE:931803:El Krib]]. [[CHOIX:Voir les pièces]]",
-        log_id=0,
-        source="factice",
+        log_id=1,
+        source="sql",
         action=None,
         lang=demande.lang,
     )

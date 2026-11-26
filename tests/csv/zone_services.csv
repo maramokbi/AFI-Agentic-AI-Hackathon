@@ -1,0 +1,6 @@
+id,code_zone,categorie,nom,lat,lng,distance_km,source,manuel,created_at,updated_at
+1,931803,bank,Banque Exemple,36.33,9.13,1.20,osm,0,,
+2,999001,hospital,Hôpital Exemple,34.80,10.70,3.50,osm,0,,
+3,999001,bank,Banque Exemple 2,34.80,10.70,0.50,osm,0,,
+4,999002,hotel,Hôtel Exemple,34.75,10.75,0.80,osm,0,,
+5,999004,poste,Poste Exemple,35.80,10.60,2.00,osm,0,,

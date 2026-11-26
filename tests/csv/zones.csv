@@ -1,0 +1,6 @@
+code_zone,zone_libelle_arabe,zone_libelle_francais,gouv_id,zone_sup_total,zone_sup_amenager,zone_devReg,zone_type,niveau_id,dirreg_id,prixunitaire,zone_prix_prive,zone_prix_taux,datecreation,zone_long,zone_lat,zone_show,zone_assainie,annee_assainissement
+931803,الكريب,El Krib,19,100000,80000,1,0,3,1,32,,,2020,9.13,36.33,1,0,
+999001,منطقة أ,Zone Exemple Sfax A,20,200000,150000,1,0,3,5,35,,,2010,10.70,34.80,1,0,
+999002,منطقة ب,Zone Exemple Sfax B,20,300000,250000,0,0,3,5,100,,,2000,10.75,34.75,1,0,
+999003,منطقة ج,Zone Exemple Sfax C,20,50000,40000,0,0,3,5,60,,,2005,10.72,34.78,1,0,
+999004,منطقة د,Zone Exemple Sousse,21,150000,120000,0,0,3,4,80,,,2008,10.60,35.80,1,0,

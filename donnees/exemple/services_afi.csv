@@ -1,6 +1,0 @@
-nom,conditions,pieces,frais,lieu_depot,lien
-Service exemple acquisition,Condition fictive 1,Pièce fictive A; Pièce fictive B,0,Lieu fictif,https://exemple.invalid/acquisition
-Service exemple attestation,Condition fictive 2,Pièce fictive C,0,Lieu fictif,https://exemple.invalid/attestation
-Service exemple main levée,Condition fictive 3,Pièce fictive D,0,Lieu fictif,https://exemple.invalid/main-levee
-Service exemple réclamation,Condition fictive 4,Pièce fictive E,0,Lieu fictif,https://exemple.invalid/reclamation
-Service exemple visite,Condition fictive 5,Pièce fictive F,0,Lieu fictif,https://exemple.invalid/visite

@@ -8,7 +8,6 @@ base:
   nom: afi
   hote: 127.0.0.1
   port: 3306
-  # utilisateur et mot de passe : variables DB_USER et DB_PASSWORD du fichier .env
 
 api:
   port: 8000
@@ -16,18 +15,13 @@ api:
 chemins:
   contrats: contracts.md
   csv: donnees/csv
-  exemple: donnees/exemple   # donnees FICTIVES, lues seulement si le CSV manque dans donnees/csv
   ocr: donnees/ocr
   index: donnees/index
   mesures: mesures
 
 langues: [tn, fr, en, ar, dz, ly, de, tr]
 
-# Coordonnees officielles de l'AFI, renvoyees par contact_afi().
-# A COMPLETER a partir d'une source officielle : ne rien inventer ici.
-contact:
-  nom: Agence Foncière Industrielle (AFI)
-  telephone: A_COMPLETER
-  email: A_COMPLETER
-  adresse: A_COMPLETER
-  site: A_COMPLETER
+lots:
+  # Valeurs de LOT_ETAT qui signifient « lot disponible ». P2 doit les envoyer
+  # (fiche P2, S2 étape 7). Liste vide = pas encore reçues : aucun filtre n'est appliqué.
+  etats_disponibles: []
