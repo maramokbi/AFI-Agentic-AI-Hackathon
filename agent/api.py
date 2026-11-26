@@ -1,18 +1,46 @@
-"""API de Dalila (M3 : version factice).
+"""API de Dalila : POST /carte/chatbot (format de contracts.md).
 
-Le format suit contracts.md : POST /carte/chatbot.
+Chaîne de la tâche I1 : normaliser() de P1 → agent (L3) → rediger() de P1.
+Tant que les fichiers de P1 n'existent pas, les deux fonctions sont simulées par un
+passage direct : la question et la réponse restent telles quelles.
+
 Lancement : uvicorn agent.api:app --reload --port 8000
 Test      : http://localhost:8000/docs
 """
 
+import itertools
 from typing import Any, Literal, Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from agent import agent
+
 # Les 8 langues du cahier des charges (les mêmes que dans config.yaml).
 Langue = Literal["tn", "fr", "en", "ar", "dz", "ly", "de", "tr"]
+
+# --- Fonctions de P1 : les vraies si elles sont là, sinon une simulation -------------------
+
+try:
+    from langue.normaliser import normaliser          # P1, tâche L1
+    NORMALISER_SIMULE = False
+except ImportError:
+    NORMALISER_SIMULE = True
+
+    def normaliser(texte: str) -> dict:
+        """Simulation : la question est supposée déjà en français."""
+        return {"lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []}
+
+try:
+    from langue.rediger import rediger                # P1, tâche T1
+    REDIGER_SIMULE = False
+except ImportError:
+    REDIGER_SIMULE = True
+
+    def rediger(message_fr: str, lang: str, ecriture: str) -> str:
+        """Simulation : la réponse reste en français."""
+        return message_fr
 
 
 class MessageHistorique(BaseModel):
@@ -41,7 +69,7 @@ class Reponse(BaseModel):
     lang: Langue
 
 
-app = FastAPI(title="Dalila - Agent IA AFI", version="0.1.0")
+app = FastAPI(title="Dalila - Agent IA AFI", version="0.2.0")
 
 # CORS : autorise le widget de P4, servi depuis une autre adresse, à appeler l'API.
 app.add_middleware(
@@ -51,20 +79,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_numero_journal = itertools.count(1)
+
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    """Dit si le service répond."""
-    return {"status": "ok"}
+def health() -> dict[str, Any]:
+    """Dit si le service répond, et quelles parties sont encore simulées."""
+    return {
+        "status": "ok",
+        "simule": {"normaliser": NORMALISER_SIMULE, "rediger": REDIGER_SIMULE},
+    }
 
 
 @app.post("/carte/chatbot", response_model=Reponse)
 def chatbot(demande: Demande) -> Reponse:
-    """Réponse figée : sert à P4 pour brancher le widget avant que l'agent existe."""
+    """normaliser() → agent → rediger()."""
+    compris = normaliser(demande.message)
+    lang = compris.get("lang") or demande.lang
+
+    resultat = agent.repondre(
+        compris["question_fr"],
+        [{"role": h.role, "content": h.content} for h in demande.history],
+    )
+
     return Reponse(
-        message="Voici une zone adaptée : [[ZONE:931803:El Krib]]. [[CHOIX:Voir les pièces]]",
-        log_id=1,
-        source="sql",
-        action=None,
-        lang=demande.lang,
+        message=rediger(resultat["message"], lang, compris.get("ecriture", "latin")),
+        log_id=next(_numero_journal),
+        source=resultat["source"],
+        action=resultat["action"],
+        lang=lang,
     )
