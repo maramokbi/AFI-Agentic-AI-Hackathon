@@ -1,0 +1,6 @@
+code_zone,zone_libelle_arabe,zone_libelle_francais,gouv_id,zone_sup_total,zone_sup_amenager,zone_devReg,zone_type,niveau_id,dirreg_id,prixunitaire,zone_prix_prive,zone_prix_taux,datecreation,zone_long,zone_lat,zone_show,zone_assainie,annee_assainissement
+931803,الكريب,El Krib,1,250000,200000,1,0,3,1,30,,,2020,9.13,36.33,1,0,
+999001,منطقة أ,Zone Exemple A,1,100000,80000,1,0,3,1,45,,,2015,9.20,36.40,1,0,
+999002,منطقة ب,Zone Exemple B,2,500000,450000,0,0,3,2,120,,,2005,10.10,36.80,1,1,2019
+999003,منطقة ج,Zone Exemple C,2,60000,50000,0,2,1,2,200,,,1999,10.20,36.85,0,0,
+999004,منطقة د,Zone Exemple D,3,300000,250000,1,0,3,3,25,,,2018,8.80,35.20,1,0,

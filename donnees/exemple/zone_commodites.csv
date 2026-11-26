@@ -1,0 +1,6 @@
+id,code_zone,com_id,zc_libelle_francais,zc_distance,zc_unite,value
+1,931803,1,Port Exemple,120,km,
+2,931803,2,Aéroport Exemple,140,km,
+3,999002,1,Port Exemple,15,km,
+4,999002,3,Autoroute A1,2,km,
+5,999004,4,Gare Exemple,8,km,
