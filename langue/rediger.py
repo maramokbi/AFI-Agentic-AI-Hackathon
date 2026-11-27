@@ -10,12 +10,19 @@
    de dialecte est réglé dans config.yaml (redaction.modele_dialecte), car qwen2.5:7b
    n'écrit pas un tunisien lisible. Voir langue_de_redaction().
 
+Tunisien sans modèle de dialecte : les phrases fixes de Dalila sont remplacées par leur
+version de langue/phrases_tn.csv (lettres arabes ou arabizi), sans appel à un modèle.
+Ces phrases sont marquées « a_relire » tant qu'une personne qui parle tunisien ne les a
+pas validées.
+
 Sécurité : si un repère manque, est répété, ou si un nombre a changé, la traduction est
 rejetée et la réponse reste en français. Un chiffre faux est pire qu'une langue non traduite.
 """
 
+import csv
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
@@ -138,6 +145,63 @@ def langue_de_redaction(lang: str, ecriture: str) -> str | None:
     return lang if lang in LANGUES else None
 
 
+# --- Phrases types en tunisien : sans modèle, à partir de langue/phrases_tn.csv -------------
+
+@lru_cache
+def _phrases_tn() -> tuple[list[tuple[re.Pattern, str, str]], tuple[str, str]]:
+    """Charge le tableau. Renvoie ([(motif français, tunisien arabe, tunisien arabizi)], intro)."""
+    motifs, intro = [], ("", "")
+    with open(Path(__file__).with_name("phrases_tn.csv"), encoding="utf-8", newline="") as f:
+        for ligne in csv.DictReader(f):
+            if ligne["fr"] == "*":                       # phrase d'introduction d'une liste
+                intro = (ligne["tn_arabe"], ligne["tn_arabizi"])
+                continue
+            motif = re.escape(ligne["fr"])
+            motif = re.sub(r"\\\{(\d)\\\}", lambda m: f"(?P<r{m.group(1)}>⟦[BN]\\d+⟧)", motif)
+            motif = motif.replace(r"\{x\}", "(?P<x>.+?)")
+            motifs.append((re.compile(motif), ligne["tn_arabe"], ligne["tn_arabizi"]))
+    return motifs, intro
+
+
+def phrases_types(masque: str, ecriture: str) -> tuple[str, int]:
+    """Remplace, ligne par ligne, les phrases fixes de Dalila par leur version tunisienne.
+
+    Travaille sur le texte masqué : les nombres et les balises sont des repères, recopiés
+    tels quels. Renvoie (texte, nombre de lignes remplacées). Une ligne inconnue ne change pas.
+    """
+    motifs, intro = _phrases_tn()
+    colonne = 1 if ecriture == "arabe" else 2
+    lignes = masque.split("\n")
+    remplacees = 0
+    libres = []   # phrases libres de Qwen, restées en français
+    for i, ligne in enumerate(lignes):
+        nue = ligne.strip()
+        for motif, *versions in motifs:
+            trouve = motif.fullmatch(nue)
+            if trouve:
+                texte = versions[colonne - 1]
+                for nom, valeur in trouve.groupdict().items():
+                    texte = texte.replace("{x}" if nom == "x" else "{" + nom[1:] + "}", valeur)
+                lignes[i] = texte
+                remplacees += 1
+                break
+        else:
+            # Phrase libre de Qwen qui annonce une liste (« Voici les zones : ») → intro type.
+            suivante = next((l.strip() for l in lignes[i + 1:] if l.strip()), "")
+            if nue.endswith(":") and suivante.startswith("-") and not _REPERE.search(nue) and intro[colonne - 1]:
+                lignes[i] = intro[colonne - 1]
+                remplacees += 1
+            elif nue and not nue.startswith(("-", "...")) and not _REPERE.search(nue):
+                libres.append(i)
+    # Quand les phrases types portent la réponse, une phrase libre en français au-dessus fait
+    # double emploi (vu : « Désolé, il n'y a pas de lots... » avant la version tunisienne).
+    # Elle ne contient ni nombre ni balise, donc aucune information n'est perdue.
+    if remplacees:
+        lignes = [l for i, l in enumerate(lignes) if i not in libres]
+    texte = re.sub(r"\n{3,}", "\n\n", "\n".join(lignes)).strip("\n")
+    return texte, remplacees
+
+
 def _mots(texte: str) -> int:
     """Nombre de lettres du texte, hors repères, balises et chiffres."""
     sans = _REPERE.sub("", _BALISE.sub("", texte))
@@ -146,9 +210,21 @@ def _mots(texte: str) -> int:
 
 def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
     """Rédige la réponse dans la langue du visiteur, sans toucher aux chiffres ni aux balises."""
+    if not (message_fr or "").strip():
+        return message_fr
+
+    # Tunisien sans modèle de dialecte : phrases types relues à la main, aucun appel à un modèle.
+    if lang == "tn" and not modele_dialecte():
+        masque, reperes = proteger(message_fr)
+        texte, remplacees = phrases_types(masque, ecriture)
+        if remplacees and sorted(_REPERE.findall(texte)) == sorted(reperes):
+            return restaurer(texte, reperes)
+        if ecriture != "arabe":
+            return message_fr   # arabizi sans phrase type : la réponse reste en français
+
     cible = langue_de_redaction(lang, ecriture)
-    if cible is None or not (message_fr or "").strip():
-        return message_fr   # français, langue non rédigée ou message vide : rien à faire
+    if cible is None:
+        return message_fr   # français ou langue non rédigée : rien à faire
 
     masque, reperes = proteger(message_fr)
     if _mots(masque) == 0:

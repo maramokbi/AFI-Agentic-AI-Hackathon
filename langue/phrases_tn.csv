@@ -1,0 +1,13 @@
+cle,fr,tn_arabe,tn_arabizi,statut
+aucune_zone,Aucune zone ne correspond à ces critères.,ما لقيتش حتى منطقة تتماشى مع الشروط هاذي.,ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.,a_relire
+plus_grand_lot,"Le plus grand lot disponible fait {1} m², dans la zone {2}.",أكبر قطعة متوفرة فيها {1} m²، في منطقة {2}.,"akber 9at3a mawjouda fiha {1} m², fi mant9et {2}.",a_relire
+lots_a_confirmer,{1} autre(s) lot(s) : disponibilité à confirmer auprès de l'AFI.,فما {1} قطع أخرى، لازم تتأكد من توفرهم مع الوكالة العقارية الصناعية (AFI).,"famma {1} 9at3at okhrin, lazem tet2aked men tawaforhom m3a l'AFI.",a_relire
+aucun_lot,Aucun lot disponible ne correspond dans cette zone.,ما فماش قطعة متوفرة تتماشى مع طلبك في المنطقة هاذي.,ma famech 9at3a mawjouda tetmecha m3a talbek fil mant9a hedhi.,a_relire
+autres_lots,... et {1} autre(s) lot(s) disponible(s).,... وزيد {1} قطع أخرى متوفرة.,... w zid {1} 9at3at okhrin mawjoudin.,a_relire
+zone_sans_prix,- {1} ({x}) : prix non renseigné,- {1} ({x}) : السوم موش محدد,- {1} ({x}) : essoum mouch m7added,a_relire
+zone_sans_prix_2,- {1} : prix non renseigné,- {1} : السوم موش محدد,- {1} : essoum mouch m7added,a_relire
+prix,- Prix : {1} DT/m²,- السوم : {1} DT/m²,- essoum : {1} DT/m²,a_relire
+prix_absent,- Prix : prix non renseigné,- السوم : موش محدد,- essoum : mouch m7added,a_relire
+surface,- Surface totale : {1} m²,- المساحة الجملية : {1} m²,- el mse7a el jomliya : {1} m²,a_relire
+sans_information,Je n'ai pas trouvé cette information dans les données de l'AFI. Un conseiller de l'AFI peut vous répondre. {1},ما لقيتش المعلومة هاذي في معطيات الوكالة (AFI). تنجم تكلم مستشار من الوكالة يجاوبك. {1},ma l9itech el ma3louma hedhi fi mo3tayet l'AFI. tnajem tkallem mostachar mel AFI yjewbek. {1},a_relire
+intro_liste,*,هاذم النتائج اللي لقيتهم :,hedhom enatayej elli l9ithom :,a_relire

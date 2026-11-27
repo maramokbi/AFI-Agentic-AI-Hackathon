@@ -98,7 +98,82 @@ def test_proteger_puis_restaurer_redonne_le_texte():
         assert r.restaurer(masque, reperes) == texte
 
 
-@pytest.mark.parametrize("lang, ecriture", [("en", "latin"), ("ar", "arabe"), ("tn", "arabe"),
+# --- Phrases types en tunisien (langue/phrases_tn.csv), sans modèle ------------------------
+
+def test_tableau_des_phrases_tunisiennes():
+    """Mêmes repères dans les trois versions ; aucun chiffre dans l'arabe, aucun nombre isolé en arabizi."""
+    import csv
+    from pathlib import Path
+
+    chemin = Path(r.__file__).with_name("phrases_tn.csv")
+    lignes = list(csv.DictReader(open(chemin, encoding="utf-8", newline="")))
+    assert len(lignes) >= 10
+    for ligne in lignes:
+        attendus = sorted(__import__("re").findall(r"\{[\dx]\}", ligne["fr"])) if ligne["fr"] != "*" else []
+        for colonne in ("tn_arabe", "tn_arabizi"):
+            assert sorted(__import__("re").findall(r"\{[\dx]\}", ligne[colonne])) == attendus, ligne["cle"]
+        sans_reperes = __import__("re").sub(r"\{[\dx]\}", " ", ligne["tn_arabe"])
+        assert not any(c.isdecimal() for c in sans_reperes), ligne["cle"]   # « ² » de m² autorisé
+        assert not r._NOMBRE_ISOLE.search(__import__("re").sub(r"\{[\dx]\}", " ", ligne["tn_arabizi"])), ligne["cle"]
+
+
+def test_les_gabarits_de_l_agent_ont_leur_phrase_tunisienne():
+    """Si un gabarit de l'agent change, ce test rappelle de mettre le tableau à jour."""
+    from agent import agent
+
+    zones_vides = agent.gabarit_zones({"zones": [], "statut_inconnu": 15, "plus_grand_lot_disponible": {
+        "code_zone": 931011, "zone_libelle_francais": "MENZEL CHEKIR", "superficie_m2": 2909}})
+    lots = agent.gabarit_lots({"statut_inconnu": 3, "lots": [
+        {"LOT_ID": n, "LOT_NUM": f"C{n}", "LOT_SUP_LOTIS": 600 + n} for n in range(1, 13)]})
+    aucun_lot = agent.gabarit_lots({"lots": []})
+    details = agent.gabarit_details({"zone": {"code_zone": 931803, "zone_libelle_francais": "El Krib",
+                                              "gouvernorat": "Siliana", "prixunitaire": 32, "zone_sup_total": 100200},
+                                     "commodites": [], "services_proches": []})
+
+    for message in (zones_vides, lots, aucun_lot, details, agent.MESSAGE_SANS_INFORMATION):
+        for ecriture in ("arabe", "arabizi"):
+            resultat = r.rediger(message, "tn", ecriture)
+            for mot_francais in ("Aucun", "disponible", "plus grand", "Prix", "Surface", "trouvé", "autre(s)"):
+                assert mot_francais not in resultat, (mot_francais, resultat)
+            assert sorted(r._BALISE.findall(resultat)) == sorted(r._BALISE.findall(message))
+
+
+def test_reponse_de_demo_en_tunisien():
+    message = ("Aucune zone ne correspond à ces critères.\n"
+               "Le plus grand lot disponible fait 2909 m², dans la zone [[ZONE:931011:MENZEL CHEKIR]].\n"
+               "15 autre(s) lot(s) : disponibilité à confirmer auprès de l'AFI.\n[[CHOIX:Contacter l'AFI]]")
+    arabizi = r.rediger(message, "tn", "arabizi")
+    assert arabizi == ("ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n"
+                       "akber 9at3a mawjouda fiha 2909 m², fi mant9et [[ZONE:931011:MENZEL CHEKIR]].\n"
+                       "famma 15 9at3at okhrin, lazem tet2aked men tawaforhom m3a l'AFI.\n[[CHOIX:Contacter l'AFI]]")
+    arabe = r.rediger(message, "tn", "arabe")
+    assert "2909 m²" in arabe and "15" in arabe and "[[ZONE:931011:MENZEL CHEKIR]]" in arabe
+    assert "أكبر قطعة" in arabe and r.identiques(message, arabe)
+
+
+def test_phrase_libre_en_francais_retiree_quand_le_tunisien_suffit():
+    """Vu avec le vrai Qwen : sa phrase libre restait en français au-dessus du tunisien."""
+    message = ("Désolé, il n'y a pas de lots disponibles à Sfax pour le moment.\n\n"
+               "Aucune zone ne correspond à ces critères.\n[[CHOIX:Contacter l'AFI]]")
+    assert r.rediger(message, "tn", "arabizi") == (
+        "ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n[[CHOIX:Contacter l'AFI]]")
+
+
+def test_fiche_sans_phrase_type_reste_entiere():
+    """Une fiche de service n'a pas de phrase type : rien n'est retiré, elle reste en français."""
+    fiche = "Pour obtenir une attestation, déposez une demande au siège.\nSource : chatbot_connaissances:23"
+    assert r.rediger(fiche, "tn", "arabizi") == fiche
+
+
+def test_introduction_libre_d_une_liste():
+    message = ("Voici les zones disponibles à Sfax :\n- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²\n"
+               "- [[ZONE:931006:THYNA]] (Sfax) : prix non renseigné\n[[CHOIX:Voir les lots]]")
+    resultat = r.rediger(message, "tn", "arabizi")
+    assert resultat.startswith("hedhom enatayej elli l9ithom :\n- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²")
+    assert "essoum mouch m7added" in resultat
+
+
+@pytest.mark.parametrize("lang, ecriture", [("en", "latin"), ("ar", "arabe"), ("dz", "arabe"),
                                             ("de", "latin"), ("tr", "latin")])
 def test_balises_et_nombres_identiques_sur_20_reponses(qwen, lang, ecriture):
     assert len(REPONSES) == 20
