@@ -494,3 +494,8 @@ def test_les_chiffres_des_passages_sont_acceptes(monkeypatch):
              texte("La hauteur maximale est de 12 mètres."))
     r = agent.repondre("hauteur maximale des constructions à Ras El Morj")
     assert r["message"].startswith("La hauteur maximale est de 12 mètres.")
+
+
+def test_les_consignes_orientent_vers_les_documents():
+    assert "pièces à fournir" in agent.CONSIGNES and "appelle rechercher_documents" in agent.CONSIGNES
+    assert "d'une zone précise, appelle regles_zone" in agent.CONSIGNES
