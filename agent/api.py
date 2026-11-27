@@ -26,10 +26,13 @@ Langue = Literal["tn", "fr", "en", "ar", "dz", "ly", "de", "tr"]
 # --- Fonctions de P1 : les vraies si elles sont là, sinon une simulation -------------------
 
 try:
-    from langue.normaliser import normaliser          # P1, tâche L1
+    from langue.normaliser import normaliser, question_de_suite   # P1, tâche L1
     NORMALISER_SIMULE = False
 except ImportError:
     NORMALISER_SIMULE = True
+
+    def question_de_suite(message: str, historique: list) -> Optional[str]:
+        return None
 
     def normaliser(texte: str, use_llm: bool = True) -> dict:
         """Simulation : la question est supposée déjà en français."""
@@ -135,7 +138,10 @@ def chatbot(demande: Demande) -> Reponse:
     """
     historique = [{"role": h.role, "content": h.content} for h in demande.history]
 
-    compris = normaliser(demande.message, use_llm=False)
+    # « et gaseline ? » après « des zones à Bizerte ? » : la question complète est reconstruite.
+    question = question_de_suite(demande.message, historique) or demande.message
+
+    compris = normaliser(question, use_llm=False) | {"question_posee": question}
     resultat = None
     if compris.get("perimetre") == "suspect":
         resultat = agent.reponse_fixe(agent.MESSAGE_SUSPECT)
@@ -145,7 +151,7 @@ def chatbot(demande: Demande) -> Reponse:
         resultat = _demander_a_l_agent(demande, compris, historique, direct=True)
 
     if resultat is None:
-        compris = normaliser(demande.message)
+        compris = normaliser(question) | {"question_posee": question}
         # P1 classe la question : « suspect » = tentative de modifier les consignes,
         # « hors_sujet » = sans rapport avec l'AFI. Réponse fixe, sans appeler le modèle.
         # Le classement « hors_sujet » se trompe parfois (vu : « Compare les zones El Krib et Thyna ») :
@@ -178,7 +184,8 @@ def _demander_a_l_agent(demande: Demande, compris: dict, historique: list[dict],
 
     direct=True : seulement les outils, sans le modèle ; None si la demande n'est pas assez claire.
     """
-    question_fr = compris.get("question_fr") or demande.message
+    question = compris.get("question_posee") or demande.message
+    question_fr = compris.get("question_fr") or question
     with contextlib.ExitStack() as pile:
         if contexte_question is not None:
             try:   # un souci de suivi ne doit jamais empêcher de répondre
@@ -190,7 +197,7 @@ def _demander_a_l_agent(demande: Demande, compris: dict, historique: list[dict],
         if direct:
             # Le message d'origine garde les mots utiles (« lots », nom de zone) ; les concepts
             # de P1 portent le lieu, la surface et la commodité, quelle que soit la langue.
-            return agent.reponse_par_les_outils(demande.message, compris.get("concepts"))
+            return agent.reponse_par_les_outils(question, compris.get("concepts"))
         # contexte : zone ou lot affiché sur la carte ; concepts : repérés par P1 dans le message
         # d'origine (lieu, surface, commodité), utilisés si le modèle n'appelle aucun outil.
         return agent.repondre(question_fr, historique,

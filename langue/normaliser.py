@@ -404,6 +404,40 @@ def reformuler(texte, texte_conv, lang, concepts, surface, lieux=None):
     return base  # Qwen absent ou infidèle : gabarit du code
 
 
+# ------------------------------------------------------------ questions de suite
+_DEBUT_SUITE = re.compile(r"^\s*(?:et|w|wa|and|und|ve|aussi|و)(?:\s|$)", re.I)
+_MOTS_DE_LIAISON = {"et", "w", "wa", "and", "und", "ve", "aussi", "alors", "a", "à", "au", "en", "in", "f",
+                    "fi", "de", "du", "pour", "la", "le", "ou", "و", "في", "ب"}
+
+
+def question_de_suite(message, historique):
+    """« et gaseline ? » après « des zones à Bizerte ? » → « des zones à Kasserine ? ».
+
+    Message court qui commence par « et », « w », « و », « and »... ou qui ne contient qu'un lieu :
+    on reprend la dernière question du visiteur en remplaçant son lieu. None sinon.
+    """
+    msg = (message or "").strip()
+    if not historique or len(msg.split()) > 6:
+        return None
+    a_lire = re.sub(r"^و(?=\w{3})", "", msg)          # « وقفصة » : le و est collé au lieu
+    nouveaux = _lieux_reconnus(a_lire)
+    if not nouveaux:
+        return None
+    reste = a_lire
+    for l in sorted(nouveaux, key=lambda x: x["debut"], reverse=True):
+        reste = reste[:l["debut"]] + " " + reste[l["fin"]:]
+    seulement_un_lieu = all(cle(m) in _MOTS_DE_LIAISON for m in tokens(reste))
+    if not (_DEBUT_SUITE.search(msg) or a_lire != msg or seulement_un_lieu):
+        return None
+    precedente = next((h.get("content") for h in reversed(historique)
+                       if h.get("role") == "user" and (h.get("content") or "").strip() != msg), None)
+    anciens = _lieux_reconnus(precedente) if precedente else []
+    if not anciens or anciens[0]["nom"] == nouveaux[0]["nom"]:
+        return None
+    ancien = anciens[0]
+    return precedente[:ancien["debut"]] + nouveaux[0]["nom"] + precedente[ancien["fin"]:]
+
+
 # --------------------------------------------------------------------- principal
 def normaliser(texte, use_llm=True):
     texte = (texte or "").strip()

@@ -125,3 +125,19 @@ def test_bonjour_recoit_l_accueil_sans_modele(faux_agent):
         r = api.chatbot(api.Demande(message=salut, lang="fr"))
         assert "je suis Dalila" in r.message and r.source == "regle"
     assert faux_agent == {}
+
+
+def test_question_de_suite_avec_un_lieu_mal_ecrit(monkeypatch):
+    """« des zones à Bizerte ? » puis « et gasserine ? » → rechercher_zones(gouvernorat="Kasserine")."""
+    from langue import normaliser as p1
+
+    recu = []
+    monkeypatch.setattr(p1, "_appeler_llm", lambda *a, **k: None)
+    monkeypatch.setattr(api, "contexte_question", None)
+    monkeypatch.setitem(api.agent.FONCTIONS, "rechercher_zones",
+                        lambda **k: recu.append(k) or {"ok": True, "nombre": 0, "zones": []})
+    monkeypatch.setattr(api.agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    historique = [{"role": "user", "content": "des zones à Bizerte ?"},
+                  {"role": "assistant", "content": "- [[ZONE:930901:MATEUR]] (Bizerte)"}]
+    api.chatbot(api.Demande(message="et gasserine ?", lang="fr", history=historique))
+    assert recu and recu[0]["gouvernorat"] == "Kasserine"

@@ -43,3 +43,15 @@ def test_le_modele_recoit_les_lieux_corriges(monkeypatch):
     c = normaliser("n7eb 9at3a f gasrine")
     assert "Lieux reconnus : Kasserine (gouvernorat)" in recu["user"]
     assert c["question_fr"] == "Je veux un lot à Kasserine."   # accepté : le nom officiel y est
+
+
+def test_question_de_suite():
+    from langue.normaliser import question_de_suite
+
+    historique = [{"role": "user", "content": "des zones à Bizerte ?"}, {"role": "assistant", "content": "..."}]
+    assert question_de_suite("et gaseline ?", historique) == "des zones à Kasserine ?"
+    assert question_de_suite("w sfa9s", historique) == "des zones à Sfax ?"
+    assert question_de_suite("Sousse ?", historique) == "des zones à Sousse ?"       # un lieu seul
+    assert question_de_suite("وقفصة؟", historique) == "des zones à Gafsa ?"
+    assert question_de_suite("Je veux un lot de 3000 m² à Sfax", historique) is None  # question complète
+    assert question_de_suite("et gaseline ?", []) is None                              # pas d'historique
