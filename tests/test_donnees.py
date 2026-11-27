@@ -276,6 +276,14 @@ def test_outils_agent_compatibles_p3(monkeypatch):
 
 
 @base
+def test_signalement_d_une_question_mal_ecrite():
+    from donnees.signalements import lieu_de
+    assert lieu_de("9addech l'hauteur fi el kreb") == (931803, "Siliana")
+    assert lieu_de("n7eb 9at3a f gaseline") == (None, "Kasserine")
+    assert lieu_de("recette du couscous") == (None, None)
+
+
+@base
 def test_gouvernorat_mal_ecrit_et_libelle_de_source(monkeypatch):
     from donnees import outils_agent as o
     monkeypatch.setattr(o, "_signaler", lambda *a, **k: None)

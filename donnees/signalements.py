@@ -63,30 +63,17 @@ def _plat(t: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _lieux() -> list[tuple[str, int | None, str | None]]:
-    """(nom normalisé, code_zone, gouvernorat) pour les zones et les gouvernorats, les plus longs d'abord."""
-    with connexion_lecture().cursor() as cur:
-        cur.execute("""SELECT z.nom_fr, z.nom_ar, z.code_zone, g.nom_fr FROM dalila.zones z
-                       LEFT JOIN dalila.gouvernorats g ON g.id = z.gouv_id""")
-        lieux = []
-        for nom_fr, nom_ar, code, gouv in cur.fetchall():
-            for nom in (nom_fr, nom_ar):
-                if nom and len(nom.strip()) >= 4:
-                    lieux.append((_plat(nom).strip(), code, gouv))
-        cur.execute("SELECT nom_fr, nom_ar FROM dalila.gouvernorats")
-        for nom_fr, nom_ar in cur.fetchall():
-            for nom in (nom_fr, nom_ar):
-                if nom:
-                    lieux.append((_plat(nom).strip(), None, nom_fr))
-    return sorted(set(lieux), key=lambda x: -len(x[0]))
-
-
 def lieu_de(*textes: str | None) -> tuple[int | None, str | None]:
     """La zone (code) ou à défaut le gouvernorat cités dans la question."""
-    t = _plat(" ".join(x for x in textes if x))
-    for nom, code, gouv in _lieux():
-        if f" {nom} " in t:
-            return code, gouv
+    from donnees.entites import resoudre_lieux
+
+    # résolveur commun : une question mal écrite (« el kreb », « gaseline ») garde sa zone
+    for texte in textes:
+        lieux = resoudre_lieux(texte or "")
+        zone = next((l for l in lieux if l["type"] == "zone"), None)
+        if zone or lieux:
+            l = zone or lieux[0]
+            return l["code_zone"], l["gouvernorat"]
     return None, None
 
 
