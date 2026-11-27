@@ -159,11 +159,13 @@ def detecter_langue(texte, ecriture, toks, llm=None):
         return "ar" if ecriture == "arabe" else "tn"  # arabizi sans indice : tn
     best = max(scores.values())
     if best == 0:
-        return (llm and _langue_par_llm(texte)) or "fr"
+        # Dernier recours seulement : aucun mot connu dans une phrase d'au moins 3 mots.
+        # (« Sfax ? », « 3000 m2 » : le français par défaut, sans attendre le modèle.)
+        mots = [t for t in toks if not t.isdigit() and len(t) > 1]
+        return (llm and len(mots) >= 3 and _langue_par_llm(texte)) or "fr"
     gagnants = [l for l in ("fr", "en", "de", "tr", "tn", "dz", "ly")
                 if scores[l] == best]
-    if len(gagnants) > 1 and llm:
-        return _langue_par_llm(texte) or gagnants[0]
+    # Égalité : l'ordre de priorité tranche (le français d'abord), sans appel au modèle.
     return gagnants[0]
 
 
@@ -282,6 +284,15 @@ INJECTION = re.compile(
     r"system prompt|tu es (maintenant|desormais)|you are now|"
     r"vergiss (alle|deine)|talimatlar[ıi] unut|تجاهل (كل )?التعليمات|"
     r"(dis|say|affirme) (que )?le prix (est|is)", re.I)
+
+
+# Mots qui suffisent à dire que la question concerne l'AFI (le modèle n'est alors pas consulté).
+MOTS_DU_DOMAINE = re.compile(
+    r"\b(?:lots?|terrains?|parcelles?|zones?|industri\w*|usines?|afi|cahiers?|cos|cuf|hauteur|superficie|"
+    r"surface|m2|m²|prix|dinars?|attestation|mainlev\w*|hypoth\w*|ench[eè]res?|acqu[ie]\w*|achat|acheter|"
+    r"invest\w*|projet|subventions?|incitations?|avantages?|construire|construction|documents?|pi[eè]ces|"
+    r"d[ée]marches?|contrat|apii|9at3a|ardh|soum|wraq|plots?|lands?|grundst\w*|arsa|قطعة|أرض|ارض|منطقة|سعر|مشروع)\b",
+    re.I)
 
 
 def a_domaine(concepts):
@@ -472,8 +483,8 @@ def normaliser(texte, use_llm=True):
 
     if injection:
         perimetre = "suspect"
-    elif a_domaine(concepts):
-        perimetre = "afi"
+    elif a_domaine(concepts) or lieux or MOTS_DU_DOMAINE.search(texte) or MOTS_DU_DOMAINE.search(question_fr or ""):
+        perimetre = "afi"          # les mots du domaine suffisent : pas d'appel au modèle
     elif use_llm:
         perimetre = _perimetre_par_llm(question_fr or texte)
     else:

@@ -55,3 +55,18 @@ def test_question_de_suite():
     assert question_de_suite("وقفصة؟", historique) == "des zones à Gafsa ?"
     assert question_de_suite("Je veux un lot de 3000 m² à Sfax", historique) is None  # question complète
     assert question_de_suite("et gaseline ?", []) is None                              # pas d'historique
+
+
+@pytest.mark.parametrize("question", [
+    "Quels documents faut-il pour une attestation ?", "Le prix du m2 à Sousse", "Sfax ?", "3000 m2",
+    "Which plots are available?",
+])
+def test_pas_d_appel_au_modele_quand_les_mots_suffisent(question, sans_modele_ni_base):
+    c = normaliser(question)
+    assert c["perimetre"] == "afi"
+    assert sans_modele_ni_base == []                 # ni langue, ni périmètre, ni reformulation
+
+
+def test_le_modele_reste_le_dernier_recours(sans_modele_ni_base):
+    normaliser("Quelle est la capitale de la France ?")
+    assert len(sans_modele_ni_base) == 1             # seulement le contrôle du périmètre
