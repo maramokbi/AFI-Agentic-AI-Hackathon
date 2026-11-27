@@ -1,3 +1,6 @@
+# Agent et API (P3). L'agent lit la base de P2 : psycopg et pgvector sont nécessaires.
+# Installation complète de la couche données (recherche, admin) : donnees/requirements.txt
+# Voix (P4) : requirements-p4-stt.txt et requirements-p4-tts.txt, dans deux environnements séparés.
 fastapi==0.165.0
 uvicorn==0.54.0
 pydantic==2.14.4
@@ -5,3 +8,5 @@ pyyaml==6.0.4
 pandas==3.1.1
 pytest==9.2.0
 ollama==0.6.3
+psycopg[binary]>=3.2
+pgvector>=0.3

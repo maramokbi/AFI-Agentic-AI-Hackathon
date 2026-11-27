@@ -10,4 +10,8 @@ prix,- Prix : {1} DT/m²,- السوم : {1} DT/m²,- essoum : {1} DT/m²,a_relir
 prix_absent,- Prix : prix non renseigné,- السوم : موش محدد,- essoum : mouch m7added,a_relire
 surface,- Surface totale : {1} m²,- المساحة الجملية : {1} m²,- el mse7a el jomliya : {1} m²,a_relire
 sans_information,Je n'ai pas trouvé cette information dans les données de l'AFI. Un conseiller de l'AFI peut vous répondre. {1},ما لقيتش المعلومة هاذي في معطيات الوكالة (AFI). تنجم تكلم مستشار من الوكالة يجاوبك. {1},ma l9itech el ma3louma hedhi fi mo3tayet l'AFI. tnajem tkallem mostachar mel AFI yjewbek. {1},a_relire
+lots_disponibles,- Lots disponibles : {1},- القطع المتوفرة : {1},- el 9at3at el mawjoudin : {1},a_relire
+plus_grand_lot_zone,- Plus grand lot disponible : {1} m²,- أكبر قطعة متوفرة : {1} m²,- akber 9at3a mawjouda : {1} m²,a_relire
+quel_service,Quel service de l'AFI vous concerne ?,شنوة الخدمة اللي تحب عليها من الوكالة (AFI) ؟,chnowa el khedma elli t7eb 3liha mel AFI ?,a_relire
+hors_sujet,"Je suis Dalila, l'assistante de l'AFI. Je réponds aux questions sur les zones industrielles, les lots et les services de l'AFI. Cette question sort de ce cadre. {1}",أنا دليلة، مساعدة الوكالة العقارية الصناعية (AFI). نجاوب على الأسئلة متاع المناطق الصناعية والقطع وخدمات الوكالة. السؤال هذا خارج على الموضوع. {1},"ena Dalila, mosa3det l'AFI. njeweb 3al as2la mta3 el manate9 essina3iya, el 9at3at w khadamet l'AFI. essou2el hedha kharej 3al mawdhou3. {1}",a_relire
 intro_liste,*,هاذم النتائج اللي لقيتهم :,hedhom enatayej elli l9ithom :,a_relire

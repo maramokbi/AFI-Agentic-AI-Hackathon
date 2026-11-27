@@ -25,6 +25,147 @@ def fausses_donnees(monkeypatch):
         for nom in ["rechercher_zones", "lister_lots", "details_zone", "service_afi", "contact_afi"]
     })
     monkeypatch.setattr(agent, "RECHERCHE_DOCUMENTS", False)
+    monkeypatch.setattr(agent, "SUR_BASE", False)   # noms de zones lus dans tests/csv
+
+
+# --- Corrections après l'inspection du 28/11 (défauts vus avec le vrai Qwen) -------------
+
+def test_zone_reconnue_par_son_nom():
+    assert agent.trouver_zone("El Krib") == 931803
+    assert agent.trouver_zone("la zone d'el-krib") == 931803
+    assert agent.trouver_zone("931803") == 931803
+    assert agent.trouver_zone("Atlantide") is None
+
+    assert agent.executer_outil("details_zone", {"zone_id": "El Krib"})["zone"]["code_zone"] == 931803
+    erreur = agent.executer_outil("lister_lots", {"zone_id": "Atlantide"})
+    assert erreur["ok"] is False and "Ne conclus rien" in erreur["erreur"]
+
+
+def test_nom_de_zone_donne_comme_gouvernorat():
+    """Vu : rechercher_zones(gouvernorat="El Krib") → « gouvernorat inconnu » → fausse conclusion."""
+    r = agent.executer_outil("rechercher_zones", {"gouvernorat": "El Krib"})
+    assert r["ok"] is True and r["zone"]["code_zone"] == 931803
+    assert agent.gabarit("rechercher_zones", r).startswith("[[ZONE:931803:El Krib]]")
+
+
+def test_comparer_zones(monkeypatch):
+    brancher(monkeypatch, outil("comparer_zones", zones=["El Krib", "Zone Exemple Sfax A", "Atlantide"]),
+             texte("Voici la comparaison."))
+    r = agent.repondre("Compare El Krib et Zone Exemple Sfax A")
+    assert "[[ZONE:931803:El Krib]]" in r["message"] and "- Prix : 32 DT/m²" in r["message"]
+    assert "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"] and "- Prix : 35 DT/m²" in r["message"]
+    assert "Zone non trouvée dans les données de l'AFI : Atlantide" in r["message"]
+    assert agent.comparer_zones("El Krib et Zone Exemple Sfax B")["zones"][1]["zone"]["code_zone"] == 999002
+
+
+def test_aucune_conclusion_apres_une_erreur_d_outil(monkeypatch):
+    """Vu : « il n'y a pas de zones industrielles à El Krib », après une erreur d'outil."""
+    brancher(monkeypatch, outil("details_zone", zone_id="Atlantide"),
+             texte("Il n'y a pas de zones industrielles dans cette région."))
+    r = agent.repondre("Parle-moi de la zone Atlantide")
+    assert "Il n'y a pas" not in r["message"]
+    assert "Je n'ai pas trouvé cette information" in r["message"]
+    assert "chatbot_connaissances:26" in r["message"]            # le contact de l'AFI est donné
+
+
+def test_phrase_coupee_retiree(monkeypatch):
+    """Vu : réponse libre coupée en pleine phrase par la limite de longueur."""
+    brancher(monkeypatch, texte("Bonjour ! Je suis Dalila. Je peux également vous donner les coordonnées de"))
+    assert agent.repondre("Bonjour")["message"] == "Bonjour ! Je suis Dalila."
+
+
+def test_papier_pour_la_banque_mene_au_bon_service(monkeypatch):
+    """Exemple du cahier des charges (BF22). Qwen n'appelle aucun outil : le filet s'en charge."""
+    recu = []
+    monkeypatch.setitem(agent.FONCTIONS, "service_afi",
+                        lambda nom: recu.append(nom) or {"ok": True, "service": "Attestation d'insertion d'hypothèque",
+                                                          "fiche": "Fiche hypothèque.", "source": "chatbot_connaissances:19"})
+    brancher(monkeypatch, texte("Pourriez-vous préciser le service ?"))
+    r = agent.repondre("La banque me demande un papier pour mon prêt")
+    assert recu == ["hypothèque"]
+    assert r["message"] == "Fiche hypothèque.\nSource : chatbot_connaissances:19"
+
+
+def test_demande_vague_propose_les_8_services(monkeypatch):
+    brancher(monkeypatch, outil("service_afi", nom="documents"), texte("Voici la fiche."))
+    r = agent.repondre("Quels documents ?")
+    assert r["message"].startswith("Quel service de l'AFI vous concerne ?")
+    assert r["message"].count("[[CHOIX:") == 8 and "[[CHOIX:Attestation d'insertion d'hypothèque]]" in r["message"]
+
+    inconnu = agent.executer_outil("service_afi", {"nom": "téléportation"})
+    assert inconnu["ok"] is False and inconnu["choix_services"] is True
+
+
+def test_plus_grand_lot_seulement_s_il_explique_l_absence(monkeypatch):
+    """Vu : « aucune zone », suivi d'un lot de 116 706 m² qui ignorait le critère du port."""
+    vide = {"ok": True, "nombre": 0, "zones": [], "plus_grand_lot_disponible": {
+        "code_zone": 931300, "zone_libelle_francais": "KASSERINE", "superficie_m2": 116706}}
+    monkeypatch.setitem(agent.FONCTIONS, "rechercher_zones", lambda **k: dict(vide))
+    assert "plus_grand_lot_disponible" not in agent.executer_outil(
+        "rechercher_zones", {"surface_min": 3000, "commodite": "port"})
+    assert "plus_grand_lot_disponible" in agent.executer_outil("rechercher_zones", {"surface_min": 200000})
+
+
+def test_zones_citees():
+    assert agent.zones_citees("Compare les zones El Krib et Zone Exemple Sfax A") == [931803, 999001]
+    assert agent.zones_citees("Quelles zones à Sfax ?") == []
+    assert agent.dans_le_domaine("Compare El Krib et autre chose") is True
+    assert agent.dans_le_domaine("Quelle est la capitale de la France ?") is False
+
+
+def test_filet_comparaison_quand_qwen_n_appelle_rien(monkeypatch):
+    """Vu : Qwen n'appelle pas comparer_zones et répond n'importe quelle zone."""
+    brancher(monkeypatch, texte("Je vais utiliser l'outil `comparer_zones`. Veuillez patienter."))
+    r = agent.repondre("Compare les zones El Krib et Zone Exemple Sfax A")
+    assert r["outils"] == ["comparer_zones"]
+    assert "[[ZONE:931803:El Krib]]" in r["message"] and "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"]
+    assert "patienter" not in r["message"]
+
+
+def test_filet_recherche_avec_les_concepts_de_p1(monkeypatch):
+    """Vu : la reformulation perd « Sfax » ou « port » et Qwen n'appelle aucun outil."""
+    brancher(monkeypatch, texte("Pourriez-vous préciser votre demande ?"))
+    r = agent.repondre("Je veux lot 3000 m²", concepts=["Vouloir", "Lot", "Lieu:Sfaqes", "Lieu:Sfax", "Surface:3000"])
+    assert r["outils"] == ["rechercher_zones"]
+    assert "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"] and "[[ZONE:999002:Zone Exemple Sfax B]]" in r["message"]
+
+    assert agent.indices_de_recherche(["Lot", "Commodite:Port", "Surface:3000"]) == {
+        "lieux": [], "surface_min": 3000.0, "commodite": "port"}
+
+
+def test_filet_zone_citee_et_incitations(monkeypatch):
+    brancher(monkeypatch, texte("Je ne sais pas."))
+    assert agent.repondre("Parle-moi de El Krib")["outils"] == ["details_zone"]
+    assert agent.repondre("Quels lots à El Krib ?")["outils"] == ["lister_lots"]
+
+    r = agent.repondre("Quelle région offre les meilleures incitations ?", concepts=["Incitation"])
+    assert r["outils"] == ["rechercher_zones"]
+    assert r["message"].startswith("Zones classées « développement régional »")
+    assert "[[ZONE:931803:El Krib]]" in r["message"] and "Zone Exemple Sfax B" not in r["message"]
+
+
+def test_promesse_sans_action_retiree(monkeypatch):
+    brancher(monkeypatch, texte("Je vais utiliser l'outil approprié. Veuillez patienter un instant."))
+    r = agent.repondre("Bonjour, tu fais quoi ?")
+    assert "patienter" not in r["message"] and "Je n'ai pas trouvé cette information" in r["message"]
+
+
+def test_regles_sans_lignes_de_sommaire():
+    regles = {"ok": True, "regles": [
+        {"valeur": "Article 2 : Types d'activités autorisées.17", "extrait": "", "page": 2, "url_page": "u#page=2"},
+        {"valeur": "Article 2 : Types d'activités autorisées", "extrait": "", "page": 18, "url_page": "u#page=18"},
+        {"valeur": "Article 2 : Types d'activités autorisées", "extrait": "", "page": 22, "url_page": "u#page=22"},
+        {"valeur": "Hauteur maximale 12 m", "extrait": "La hauteur maximale des constructions est de 12 m.",
+         "page": 20, "url_page": "u#page=20"}]}
+    texte_regles = agent.gabarit_regles(regles)
+    assert texte_regles.count("\n- ") == 2 and "[[PDF:u#page=18:page 18]]" in texte_regles
+    assert "La hauteur maximale des constructions est de 12 m." in texte_regles
+
+
+def test_reponses_fixes():
+    r = agent.reponse_fixe(agent.MESSAGE_HORS_SUJET, avec_contact=True)
+    assert r["source"] == "regle" and "sort de ce cadre" in r["message"]
+    assert "chatbot_connaissances:26" in r["message"]
 
 
 def texte(contenu):
@@ -32,9 +173,9 @@ def texte(contenu):
     return SimpleNamespace(message=SimpleNamespace(content=contenu, tool_calls=None))
 
 
-def outil(nom, **arguments):
+def outil(nom_outil, /, **arguments):
     """Le faux Qwen demande un outil."""
-    appel = SimpleNamespace(function=SimpleNamespace(name=nom, arguments=arguments))
+    appel = SimpleNamespace(function=SimpleNamespace(name=nom_outil, arguments=arguments))
     return SimpleNamespace(message=SimpleNamespace(content="", tool_calls=[appel]))
 
 

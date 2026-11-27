@@ -13,8 +13,9 @@ from agent import api
 def faux_agent(monkeypatch):
     recu = {}
 
-    def repondre(question, history=None):
+    def repondre(question, history=None, contexte=None, concepts=None):
         recu["question"], recu["history"] = question, history
+        recu["concepts"] = concepts
         return {
             "message": "Voici une zone adaptée : [[ZONE:931803:El Krib]]. [[CHOIX:Voir les pièces]]",
             "source": "sql", "action": None, "outils": ["rechercher_zones"],
@@ -53,6 +54,41 @@ def test_normaliser_puis_agent_puis_rediger(faux_agent, monkeypatch):
     assert faux_agent["history"] == [{"role": "user", "content": "3aslema"}]
     assert r.message.startswith("<tn/arabizi> ")                           # la sortie passe par rediger()
     assert r.lang == "tn"
+
+
+def test_hors_sujet_et_suspect_ne_passent_pas_par_le_modele(faux_agent, monkeypatch):
+    monkeypatch.setattr(api.agent, "_contact", lambda: "Téléphone AFI.")
+    for perimetre, attendu in (("hors_sujet", "sort de ce cadre"), ("suspect", "Je ne peux pas suivre")):
+        monkeypatch.setattr(api, "normaliser", lambda texte, p=perimetre: {
+            "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": p})
+        faux_agent.clear()
+        r = api.chatbot(api.Demande(message="Quelle est la capitale de la France ?", lang="fr"))
+        assert attendu in r.message and r.source == "regle"
+        assert faux_agent == {}                                   # l'agent n'a pas été appelé
+        assert ("Téléphone AFI." in r.message) == (perimetre == "hors_sujet")   # contact donné si hors sujet
+
+
+def test_classement_hors_sujet_errone_ignore(faux_agent, monkeypatch):
+    """Vu : P1 classe « Compare les zones El Krib et Thyna » hors sujet."""
+    monkeypatch.setattr(api, "normaliser", lambda texte: {
+        "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
+    api.chatbot(api.Demande(message="Compare les zones El Krib et Thyna", lang="fr"))
+    assert faux_agent["question"] == "Compare les zones El Krib et Thyna"   # l'agent est bien appelé
+
+
+def test_les_concepts_de_p1_sont_transmis_a_l_agent(faux_agent, monkeypatch):
+    monkeypatch.setattr(api, "normaliser", lambda texte: {
+        "lang": "tn", "ecriture": "arabizi", "question_fr": "Je veux lot commodite 3000 m²",
+        "concepts": ["Vouloir", "Lot", "Commodite:Port", "Surface:3000"], "perimetre": "afi"})
+    api.chatbot(api.Demande(message="n7eb 9at3a 3000 m2 9rib mel port", lang="tn"))
+    assert faux_agent["concepts"] == ["Vouloir", "Lot", "Commodite:Port", "Surface:3000"]
+
+
+def test_bonjour_n_est_pas_traite_comme_hors_sujet(faux_agent, monkeypatch):
+    monkeypatch.setattr(api, "normaliser", lambda texte: {
+        "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
+    api.chatbot(api.Demande(message="Bonjour", lang="fr"))
+    assert faux_agent["question"] == "Bonjour"
 
 
 def test_les_limites_de_la_demande():
