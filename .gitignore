@@ -1,15 +1,40 @@
+# Environnements Python
 .venv/
 .venv-ocr/
+venv/
+env/
+tts-pocket/
+tts-derja/
+
+# Cache Python
 __pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Données AFI et secrets : jamais dans Git
 *.sql
 !donnees/sql/*.sql
 *.pdf
+.env
 donnees/source/
 donnees/pdf/
 donnees/sortie_ocr/
 donnees/csv/
 donnees/index/
+# attention : donnees/ocr/ contient du CODE (OCR), il ne doit pas être ignoré
+
+# Modèles et fichiers lourds
 *.gguf
+models/
+
+# Audio, temporaires, sauvegardes
 *.wav
-.env
-.pytest_cache/
+produit/audio_tests/
+temp-3arab-inspection/
+temp/
+tmp/
+*.tmp
+*.log
+*.backup
+*.bak

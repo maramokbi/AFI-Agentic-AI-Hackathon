@@ -1,30 +1,88 @@
-# Contrats de fichiers — Dalila (Hackathon Agentic AFI)
+# Contrats de fichiers
 
-> **STATUT : BROUILLON.** Le PDF du plan d'équipe (section « Contrats de fichiers »)
-> n'était pas disponible au moment de la rédaction. Ce fichier a été reconstruit à partir de :
-> - **[CDC]** le cahier des charges officiel AFI (flux « POST /carte/chatbot », « Langues à couvrir ») ;
-> - **[P3]** les consignes de la fiche P3 · Agent.
->
-> Les lignes marquées **À CONFIRMER** ne viennent d'aucune source : elles doivent être
-> validées par l'équipe avant que quelqu'un s'appuie dessus.
+Copie de la section « Contrats de fichiers » du document
+« Plan de tâches — ce soir et jusqu'à la démo », mise à jour par P2 le 27/11 : les CSV sont
+remplacés par la base PostgreSQL + pgvector (voir `donnees/README.md`).
 
-## 1. Dossiers du dépôt
+Ces formats ne changent plus sans prévenir le groupe. Ce sont les seuls points de contact entre les pistes.
 
-| Dossier | Contenu | Responsable |
+| Fichier ou fonction | Produit par | Utilisé par |
 |---|---|---|
-| `langue/` | Détection de langue, dialectes, voix | À CONFIRMER |
-| `donnees/` | Données AFI : `csv/`, `ocr/`, `index/` (jamais dans Git) | À CONFIRMER |
-| `agent/` | API et outils de l'agent | P3 |
-| `produit/` | Widget et interface | À CONFIRMER |
-| `apprentissage/` | Apprentissage automatique des questions | À CONFIRMER |
-| `tests/` | Tests pytest | tous |
-| `mesures/` | Tableau de mesures | À CONFIRMER |
+| `POST /carte/chatbot` (API, port 8000) | P3 | P4 (widget), tous pour les tests |
+| `donnees/outils_agent.py` : `rechercher_zones`, `lister_lots`, `details_zone`, `service_afi`, `contact_afi` (mêmes noms et clés que les anciens outils CSV) + `rechercher_documents`, `regles_zone`, `OUTILS_OLLAMA`, `contexte_question` | P2 | P3 (outils de l'agent) |
+| vues SQL `dalila.v_zones`, `dalila.v_lots` (base : `docker compose up -d`, puis `donnees/partager_base.ps1 importer`) | P2 | P3 (requête directe si besoin) |
+| `rechercher(q, k)` → morceaux + source + `verdict` | P2 | P3 (FAQ, mode dégradé), P4 (apprentissage) |
+| `donnees.signalements.signaler(...)` → « Questions à traiter » dans l'admin | P2 | P3 (avis, visiteur perdu), P4 (apprentissage) |
+| `donnees.recherche.prechauffer()`, à appeler au démarrage de l'API | P2 | P3 |
+| Admin : `uvicorn admin.app:app --port 8001` | P2 | agent de l'AFI |
+| `langue/lexique.csv` | P1 | P2 (synonymes et ontologie : `python -m donnees.synonymes`), P4 (apprentissage) |
+| `normaliser(texte)` | P1 | P3 (entrée de l'agent) |
+| `rediger(message_fr, lang, ecriture)` | P1 | P3 (sortie de l'agent) |
+| `tests/questions.jsonl` | P1 | Tous |
+| `/stt` et `/tts` (API voix, port 8002) | P4 | P4 (widget), P3 (intégration) |
 
-## 2. API de conversation — `POST /carte/chatbot` [CDC]
+## Formats de référence
+
+```
+// POST /carte/chatbot
+{"message": "n7eb 9at3a 3000 m2 f Sfax", "history": [], "lang": "tn",
+"contexte": {"zone_id": null}}
+→ {"message": "... [[ZONE:931803:El Krib]] ... [[CHOIX:Voir les pièces]]",
+"log_id": 1, "source": "sql", "action": null}
+
+// normaliser(texte)
+{"lang": "tn", "ecriture": "arabizi", "question_fr": "Je veux un lot de 3000
+m² à Sfax", "concepts": ["Lot", "Lieu:Sfax"]}
+
+// tests/questions.jsonl (une ligne par question)
+{"id": "tn-01", "lang": "tn", "question": "n7eb 9at3a f Sfax", "intention":
+"chercher_lot", "attendu": {"gouvernorat": "Sfax"}}
+
+// langue/lexique.csv
+forme,ecriture,dialecte,concept
+9at3a,arabizi,tn,Lot
+
+// donnees.outils_agent.rechercher_zones(gouvernorat="Sfax", surface_min=3000)
+{"ok": true, "nombre": 0, "zones": [],
+ "plus_grand_lot_disponible": {"code_zone": 931011, "zone_libelle_francais": "MENZEL CHEKIR", "superficie_m2": 2909},
+ "statut_inconnu": 15}
+
+// donnees.outils_agent.rechercher_documents("hauteur maximale des constructions", code_zone=932119)
+{"ok": true, "verdict": "pertinent", "confiance": 0.77,
+ "passages": [{"texte": "...", "source": "CC-Ras-El-Marj-2022_compressed.pdf — Article 10 ... (p. 39)",
+               "url_page": "https://www.afi.nat.tn/.../CC-Ras-El-Marj-2022_compressed.pdf#page=39", "page": 39,
+               "origine": "cahier_charges", "code_zone": 932119}]}
+// verdict hors_sujet → "consigne" : dire que l'information manque et donner le contact de l'AFI
+```
+
+## Règles sur les données (P2)
+
+- Aucun nom de promoteur n'existe dans le schéma `dalila` (contrôlé par `mesures/audit_donnees.py`).
+- Un lot est « disponible » seulement si son étape (`LOT_ETAPE`) vaut 1 : sens déduit des réponses du
+  chatbot actuel de l'AFI et vérifié sur 13 zones. `LOT_ETAT` n'est pas la disponibilité. Étape 0
+  (« non précisé ») : répondre « à confirmer auprès de l'AFI ».
+- Lister ou compter des zones : seulement `visible_carte` (les zones cachées recoupent les visibles).
+- Les chiffres se citent depuis `texte` (l'original), jamais depuis `texte_fr`. Lien PDF : `url_page`.
+- `config.yaml` : sections `base`, `chemins`, `ocr`, `recherche`, `signalements`, `admin` tenues par P2 ;
+  `modele` et `api` par P3.
+
+## Ports
+
+| Service | Commande | Port |
+|---|---|---|
+| Agent + page carte (P3, P4 `site`) | `uvicorn produit.site_local.serveur:app --port 8000` | 8000 |
+| Admin des données (P2) | `uvicorn admin.app:app --port 8001` | 8001 |
+| Voix STT / TTS (P4 `p4-produit`) | `uvicorn produit.api:app --port 8002` | 8002 |
+| PostgreSQL + pgvector (Docker) | `docker compose up -d` | 5432 |
+| Ollama (LLM) | `ollama serve` | 11434 |
+
+## Annexe : API, balises et langues [cahier des charges]
+
+### API de conversation — `POST /carte/chatbot` [CDC]
 
 Service : `agent/api.py`, lancé par `uvicorn agent.api:app --port 8000`.
 
-### Demande (entrée)
+#### Demande (entrée)
 
 | Champ | Type | Règle |
 |---|---|---|
@@ -33,7 +91,7 @@ Service : `agent/api.py`, lancé par `uvicorn agent.api:app --port 8000`.
 | `lang` | texte | un des 8 codes de la section 4 |
 | `contexte` | objet | page, zone et lot affichés, favoris |
 
-### Réponse (sortie)
+#### Réponse (sortie)
 
 | Champ | Type | Contenu |
 |---|---|---|
@@ -43,12 +101,12 @@ Service : `agent/api.py`, lancé par `uvicorn agent.api:app --port 8000`.
 | `action` | objet ou vide | ouverture d'une zone |
 | `lang` | texte | langue de la réponse [P3] |
 
-### Autre route [P3]
+#### Autre route [P3]
 
 - `GET /health` : état du service.
 - CORS ouvert pour le widget de P4.
 
-## 3. Balises dans `message` [CDC]
+### Balises dans `message` [CDC]
 
 | Balise | Rôle |
 |---|---|
@@ -59,7 +117,7 @@ Service : `agent/api.py`, lancé par `uvicorn agent.api:app --port 8000`.
 
 Exemple : `Voici une zone adaptée : [[ZONE:931803:El Krib]]. [[CHOIX:Voir les pièces]]`
 
-## 4. Langues [CDC]
+### Langues [CDC]
 
 | Langue | `lang` | Voix |
 |---|---|---|
@@ -72,7 +130,7 @@ Exemple : `Voici une zone adaptée : [[ZONE:931803:El Krib]]. [[CHOIX:Voir les p
 | Allemand | `de` | de-DE |
 | Turc | `tr` | tr-TR |
 
-## 5. Outils de l'agent — `agent/outils.py` [P3]
+### Outils de l'agent
 
 Chaque outil renvoie un dictionnaire. **Aucun outil ne renvoie le nom d'un promoteur.**
 
@@ -84,31 +142,3 @@ Chaque outil renvoie un dictionnaire. **Aucun outil ne renvoie le nom d'un promo
 | `service_afi` | `nom` |
 | `contact_afi` | aucun |
 
-## 6. Fichiers échangés entre membres
-
-Les données ne passent plus par des CSV ni par FAISS : tout est dans **PostgreSQL + pgvector**
-(`docker compose up -d`, détails dans `donnees/README.md`).
-
-| Élément | Produit par | Lu par | Format |
-|---|---|---|---|
-| vue `dalila.v_zones` | P2 | P3 (`agent/outils.py`) | SQL : code_zone, nom_fr, nom_ar, gouvernorat, superficie, dev_regional, prix_m2, nb_lots, nb_lots_disponibles, cahier_charges_url |
-| vue `dalila.v_lots` | P2 | P3 | SQL : lot_id, code_zone, numero, superficie_m2, etat, etape, disponible, statut_inconnu |
-| tables `dalila.connaissances`, `dalila.commodites`, `dalila.services_proximite` | P2 | P3 | SQL |
-| `donnees.recherche.rechercher_documents(question_fr, question_originale, code_zone)` | P2 | P3 | liste de passages `{texte, texte_fr, citation, url, origine, code_zone, page_debut, score}` |
-| `donnees.recherche.regles_zone(code_zone, regles=None)` | P2 | P3 | règles du cahier des charges : `{regle, valeur (phrase exacte), extrait, page, valide, nom_original, url_publique}` ; regle ∈ cos, cuf, hauteur_max, retrait, superficie_min, espaces_verts, stationnement, activites_autorisees, activites_interdites |
-| `question_fr` | P1 (normaliseur) | P2 (recherche) | question traduite en français, noms de zones, codes et chiffres gardés tels quels |
-| `donnees/sortie_ocr/` (JSON par page) | P2 (PC GPU) | P2 (`ocr_pdf charger`) | voir `donnees/ocr/ocr_pdf.py` |
-| `config.yaml` | P3 | tous | YAML |
-
-Règles pour l'agent : aucun nom de promoteur n'existe dans le schéma `dalila`. Un lot n'est
-« disponible » que si `disponible = true` (étape du lot = 1) ; si `statut_inconnu` (étape 0, « non précisé »),
-répondre « à confirmer auprès de l'AFI ». Pour lister ou compter des zones, filtrer `visible_carte = true` :
-les zones cachées (135) recoupent des zones visibles (ex. « Gabes III » est inclus dans « Gabes I & II & III »),
-on compterait des lots deux fois. C'est ce que fait le chatbot actuel de l'AFI.
-Les chiffres se citent depuis `texte` (l'original), jamais depuis `texte_fr`.
-
-## 7. Règles communes
-
-- Jamais de `afi.sql`, de PDF, de mot de passe ni de nom de promoteur dans Git.
-- Les mots de passe vont dans `.env` (exclu par `.gitignore`).
-- Tout chiffre, prix ou disponibilité vient des données de l'AFI : l'agent n'invente rien. [CDC]
