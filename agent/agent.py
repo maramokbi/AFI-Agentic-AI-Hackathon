@@ -293,6 +293,49 @@ def gabarit_regles(resultat: dict) -> str:
     return "\n".join(lignes) + "\n[[CHOIX:Contacter l'AFI]]"
 
 
+EXTRAIT_MAX = 600           # caractères d'un passage de document affiché au visiteur
+PASSAGES_AFFICHES = 2
+SOURCE_FAQ = "FAQ officielle de l'AFI"
+
+
+def _extrait(texte: Any, longueur: int = EXTRAIT_MAX) -> str:
+    """Passage lisible : lignes nettoyées, lignes vides en trop retirées, coupé proprement."""
+    lignes = [re.sub(r"[ \t]+", " ", l).strip() for l in str(texte or "").replace("\r", "").split("\n")]
+    propre = re.sub(r"\n{2,}", "\n", "\n".join(lignes)).strip()
+    if len(propre) <= longueur:
+        return propre
+    coupe = propre[:longueur]
+    fin = max(coupe.rfind("\n"), coupe.rfind(". "), coupe.rfind(" ; "))
+    if fin < longueur // 2:
+        fin = coupe.rfind(" ")
+    return coupe[:fin + 1].rstrip(" ;,") + " …"
+
+
+def _source_lisible(passage: dict) -> str:
+    """« FAQ officielle de l'AFI » pour une fiche, sinon la citation (« CC-....pdf — Article 10 ... (p. 39) »)."""
+    if passage.get("source_libelle"):
+        return passage["source_libelle"]
+    if passage.get("origine") == "connaissance":
+        return SOURCE_FAQ
+    return str(passage.get("source") or "document de l'AFI")
+
+
+def gabarit_documents(resultat: dict) -> str:
+    """Passages des documents (FAQ, cahiers des charges) avec leur source et le lien vers la page.
+
+    Le texte affiché est toujours l'original (champ « texte ») : il fait foi pour les chiffres.
+    """
+    passages = resultat.get("passages") or []
+    if resultat.get("verdict") == "hors_sujet" or not passages:
+        return ""   # « je n'ai pas trouvé » et le contact de l'AFI s'appliquent
+    blocs = ["Information à confirmer auprès de l'AFI :"] if resultat.get("verdict") == "incertain" else []
+    for p in passages[:PASSAGES_AFFICHES]:
+        lien = f" [[PDF:{p['url_page']}:page {p['page']}]]" if p.get("url_page") and p.get("page") else (
+            f" [[PDF:{p['url_page']}:document]]" if p.get("url_page") else "")
+        blocs.append(f"{_extrait(p.get('texte'))}\nSource : {_source_lisible(p)}{lien}")
+    return "\n\n".join(blocs) + "\n[[CHOIX:Contacter l'AFI]]"
+
+
 def gabarit_choix_services() -> str:
     """Question à choix : le visiteur ne connaît pas le nom du service (besoin BF22)."""
     return "Quel service de l'AFI vous concerne ?\n" + " ".join(f"[[CHOIX:{s}]]" for s in SERVICES_AFI)
@@ -309,6 +352,8 @@ def gabarit(nom: str, resultat: dict) -> str:
         return gabarit_comparaison(resultat)
     if nom == "regles_zone":
         return gabarit_regles(resultat)
+    if nom == "rechercher_documents":
+        return gabarit_documents(resultat)
     if nom == "rechercher_zones":
         return "\n".join(p for p in (resultat.get("_note"), gabarit_zones(resultat)) if p)
     if nom == "lister_lots":
@@ -482,7 +527,13 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     Renvoie [(nom de l'outil, résultat)] ou une liste vide.
     """
     if _SERVICE_INDICES.search(message):
-        return [("service_afi", executer_outil("service_afi", {"nom": message}))]
+        service = executer_outil("service_afi", {"nom": message})
+        if not service.get("ok") and not _demande_vague(message):
+            # pas une fiche de service (« quels documents fournir pour acheter un lot ? ») : les documents
+            documents = _documents(message)
+            if documents:
+                return documents
+        return [("service_afi", service)]
     if _CONTACT.search(message):
         return [("contact_afi", executer_outil("contact_afi", {}))]
 
@@ -494,7 +545,12 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
             filtre = (["activites_autorisees", "activites_interdites"]
                       if re.search(r"autoris|interdit|activit", message, re.I) else None)
             arguments = {"code_zone": zones[0]} | ({"regles": filtre} if filtre else {})
-            return [("regles_zone", executer_outil("regles_zone", arguments))]
+            regles = executer_outil("regles_zone", arguments)
+            if not regles.get("regles"):   # pas de règle enregistrée : son cahier des charges, puis la FAQ
+                documents = _documents(message, zones[0])
+                if documents:
+                    return documents
+            return [("regles_zone", regles)]
         outil = "lister_lots" if re.search(r"\blots?\b|parcelle", message, re.I) else "details_zone"
         return [(outil, executer_outil(outil, {"zone_id": zones[0]}))]
 
@@ -504,7 +560,8 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if incitation:
         criteres["dev_regional"] = True
     if not (criteres or indices["lieux"] or ("Lot" in (concepts or []) and not net)):
-        return []
+        # ni lieu ni critère : démarche, pièces, conditions, règle générale → les documents
+        return _documents(message) if _DOCUMENTS.search(message) else []
     for lieu in indices["lieux"] or [None]:          # P1 donne parfois deux écritures du même lieu
         resultat = executer_outil("rechercher_zones", criteres | ({"gouvernorat": lieu} if lieu else {}))
         if resultat.get("ok"):
@@ -512,6 +569,26 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if incitation and resultat.get("ok") and resultat.get("zones"):
         resultat = resultat | {"_note": NOTE_INCITATIONS}
     return [("rechercher_zones", resultat)]
+
+
+_DOCUMENTS = re.compile(
+    r"d[ée]marche|pi[èe]ces?\b|documents?|dossier|conditions?|proc[ée]dure|[ée]tapes?|acqu[ée]rir|acquisition|"
+    r"obligations?|d[ée]lais?|r[èe]gles?|r[èe]glement|cahiers? des charges|hauteur|\bcos\b|\bcuf\b|retraits?|"
+    r"avantages?|incitations?|primes?|subventions?|fonctionne|missions?|qu.est.ce que l.afi|apii", re.I)
+
+
+def _demande_vague(message: str) -> bool:
+    """« Quels documents ? » : trop vague pour chercher, on propose les 8 services."""
+    return all(m in _SERVICE_VAGUE for m in _simple(message).split())
+
+
+def _documents(message: str, code_zone: Optional[int] = None) -> list[tuple[str, dict]]:
+    """rechercher_documents de P2, seulement si elle trouve un passage sûr ou incertain ; [] sinon."""
+    if "rechercher_documents" not in FONCTIONS:
+        return []
+    arguments = {"question_fr": message} | ({"code_zone": code_zone} if code_zone else {})
+    resultat = executer_outil("rechercher_documents", arguments)
+    return [("rechercher_documents", resultat)] if gabarit("rechercher_documents", resultat) else []
 
 
 def comparer_zones(zones: Any) -> dict:
@@ -711,8 +788,9 @@ def _composer(texte: str, appels: list[tuple[str, dict]]) -> dict:
     if not chiffres_verifies(texte, resultats):
         texte = ""
 
-    if any(r.get("ok") for r in resultats):
+    if any(r.get("ok") and gabarit(n, r) for n, r in appels):
         # Étape 4 : la liste vient du gabarit, on ne garde de Qwen que sa phrase d'introduction.
+        # (Un outil « réussi » sans rien à montrer, comme des documents hors sujet, ne compte pas.)
         texte = _introduction(texte)
     elif appels:
         # Aucun outil n'a réussi : Qwen ne doit rien conclure d'une erreur
@@ -741,7 +819,7 @@ def reponse_par_les_outils(message: str, concepts: Optional[list[str]] = None) -
     trois ou quatre appels au modèle, pour une réponse que les outils donnent en moins d'1 s.
     """
     secours = filets(message, concepts, net=True)
-    if not secours or not any(r.get("ok") or r.get("choix_services") for _, r in secours):
+    if not secours or not any(gabarit(n, r) for n, r in secours):
         return None
     return _composer("", secours)
 

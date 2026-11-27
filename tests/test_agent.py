@@ -439,3 +439,58 @@ def test_la_zone_citee_est_donnee_a_la_recherche_documents(monkeypatch):
     brancher(monkeypatch, outil("rechercher_documents", question_fr="Quelle hauteur maximale à El Krib ?"), texte("."))
     agent.repondre("Quelle hauteur maximale à El Krib ?", question_originale="9addech l'hauteur fi el kreb")
     assert recu == {"q": "Quelle hauteur maximale à El Krib ?", "o": "9addech l'hauteur fi el kreb", "z": 931803}
+
+
+# --- Réponses à partir des documents (corrections du 28/11) ------------------------------
+
+PIECES_FAQ = {"texte": "Documents requis — zones de développement régional :\r\nI. Phase de réservation : "
+                       "demande d'acquisition, copie de la CIN.\r\n\r\nII. Phase de vente : statuts de la société.",
+              "source": "FAQ AFI — Quels documents fournir ?", "url_page": None, "page": None,
+              "origine": "connaissance", "code_zone": None}
+ARTICLE_10 = {"texte": "Article 10 : La hauteur maximale des constructions est fixée à 12 mètres.",
+              "source": "CC-Ras-El-Marj-2022_compressed.pdf — Article 10 Hauteur (p. 39)",
+              "url_page": "https://www.afi.nat.tn/doc/CC-Ras-El-Marj-2022_compressed.pdf#page=39", "page": 39,
+              "origine": "cahier_charges", "code_zone": 932119}
+
+
+def test_gabarit_documents():
+    texte_doc = agent.gabarit("rechercher_documents", {"ok": True, "verdict": "pertinent", "passages": [ARTICLE_10]})
+    assert "Article 10 Hauteur (p. 39)" in texte_doc and "12 mètres" in texte_doc
+    assert "[[PDF:https://www.afi.nat.tn/doc/CC-Ras-El-Marj-2022_compressed.pdf#page=39:page 39]]" in texte_doc
+
+    faq = agent.gabarit("rechercher_documents", {"ok": True, "verdict": "incertain", "passages": [PIECES_FAQ]})
+    assert faq.startswith("Information à confirmer auprès de l'AFI :")
+    assert "Source : FAQ officielle de l'AFI" in faq and "[[PDF:" not in faq and "\r" not in faq
+
+    assert agent.gabarit("rechercher_documents", {"ok": True, "verdict": "hors_sujet", "passages": []}) == ""
+    long = agent._extrait("Une phrase. " * 100)
+    assert len(long) <= agent.EXTRAIT_MAX + 2 and long.endswith("…")
+
+
+def test_pieces_a_fournir_depuis_la_faq(monkeypatch):
+    """Pas une fiche de service : la recherche dans les documents répond, avec sa source."""
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    monkeypatch.setitem(agent.FONCTIONS, "service_afi", lambda nom: {"ok": False, "erreur": "Service inconnu"})
+    _avec_outil_p2(monkeypatch, "rechercher_documents", lambda question_fr, question_originale=None, code_zone=None:
+                   {"ok": True, "verdict": "pertinent", "passages": [PIECES_FAQ]})
+    r = agent.repondre("quels documents fournir pour acheter un lot ?")
+    assert r["outils"] == ["rechercher_documents"]
+    assert "copie de la CIN" in r["message"] and "Source : FAQ officielle de l'AFI" in r["message"]
+
+
+def test_documents_hors_sujet_donnent_le_contact(monkeypatch):
+    _avec_outil_p2(monkeypatch, "rechercher_documents", lambda question_fr, question_originale=None, code_zone=None:
+                   {"ok": True, "verdict": "hors_sujet", "passages": []})
+    brancher(monkeypatch, outil("rechercher_documents", question_fr="subvention drones"),
+             texte("Oui, une subvention existe."))
+    r = agent.repondre("Y a-t-il une subvention pour les drones ?")
+    assert "Oui, une subvention" not in r["message"] and "Je n'ai pas trouvé cette information" in r["message"]
+
+
+def test_les_chiffres_des_passages_sont_acceptes(monkeypatch):
+    _avec_outil_p2(monkeypatch, "rechercher_documents", lambda question_fr, question_originale=None, code_zone=None:
+                   {"ok": True, "verdict": "pertinent", "passages": [ARTICLE_10]})
+    brancher(monkeypatch, outil("rechercher_documents", question_fr="hauteur Ras El Morj"),
+             texte("La hauteur maximale est de 12 mètres."))
+    r = agent.repondre("hauteur maximale des constructions à Ras El Morj")
+    assert r["message"].startswith("La hauteur maximale est de 12 mètres.")
