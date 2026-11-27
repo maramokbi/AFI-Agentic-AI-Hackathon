@@ -12,15 +12,15 @@ terminaux PowerShell et demarrer les services :
 
 ```powershell
 # Terminal 1 - API STT, widget et relais TTS
-.\.venv\Scripts\python.exe -m uvicorn produit.api:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn produit.api:app --host 127.0.0.1 --port 8002
 
 # Terminal 2 - moteur Pocket TTS
-.\tts-pocket\Scripts\python.exe -m uvicorn produit.tts_api:app --host 127.0.0.1 --port 8001
+.\tts-pocket\Scripts\python.exe -m uvicorn produit.tts_api:app --host 127.0.0.1 --port 8003
 ```
 
-Puis ouvrir `http://127.0.0.1:8000/`. Verifier `GET /health` sur les ports
-8000 et 8001. Les endpoints exposes sont `POST /stt` sur le port 8000,
-`POST /tts` sur les ports 8000 (relais) et 8001 (moteur). Cette procedure decrit
+Puis ouvrir `http://127.0.0.1:8002/`. Verifier `GET /health` sur les ports
+8002 et 8003. Les endpoints exposes sont `POST /stt` sur le port 8002,
+`POST /tts` sur les ports 8002 (relais) et 8003 (moteur). Cette procedure decrit
 les environnements presents sur le poste ; elle ne garantit pas que les poids des
 modeles soient deja en cache. Le premier chargement peut prendre du temps ou
 necessiter un acces au depot du modele.

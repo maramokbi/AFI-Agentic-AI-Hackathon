@@ -128,6 +128,43 @@
     const answerText = document.getElementById("answer");
     const audioPlayer = document.getElementById("audioPlayer");
 
+    // Agent Dalila (P3) : uvicorn produit.site_local.serveur:app --port 8000
+    const AGENT_URL = "http://127.0.0.1:8000/carte/chatbot";
+    const AGENT_LANGUAGES = ["tn", "fr", "en", "ar", "dz", "ly", "de", "tr"];
+    // Langues que le moteur vocal sait lire aujourd'hui (Pocket TTS)
+    const VOICE_LANGUAGES = ["fr", "en"];
+
+    // Pose la question à l'agent et renvoie { message, lang, source, ... }
+    async function askDalila(text, language) {
+        const response = await fetch(AGENT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                message: text.slice(0, 500),
+                history: [],
+                lang: AGENT_LANGUAGES.includes(language) ? language : "fr",
+                contexte: {}
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error("Dalila ne répond pas (agent indisponible).");
+        }
+
+        return await response.json();
+    }
+
+    // Texte à lire à voix haute : sans les balises, en gardant le nom de la zone ou du lot
+    function textToSpeak(message) {
+        return message
+            .replace(/\[\[(?:ZONE|LOT):[^:\]]*:([^\]]*)\]\]/g, "$1")
+            .replace(/\[\[PDF:.*?:([^:\]]*)\]\]/g, "$1")
+            .replace(/\[\[CHOIX:[^\]]*\]\]/g, "")
+            .replace(/^\s*-\s*/gm, "")
+            .replace(/\n+/g, ". ")
+            .trim();
+    }
+
     let recorder = null;
     let audioChunks = [];
     let audioBlob = null;
@@ -246,29 +283,26 @@
                 " | Appareil : " + data.device +
                 " | Temps : " + data.total_time_seconds + " s";
 
-            // 2. Choix de la langue de la voix
-            let voiceLanguage;
-            let responseText;
+            // 2. Question envoyée à l'agent Dalila (API de P3, contrat POST /carte/chatbot)
+            statusText.textContent = "💬 Dalila réfléchit...";
 
-            if (detectedLanguage === "fr") {
-                voiceLanguage = "fr";
-                responseText =
-                    "Bonjour ! J'ai bien reçu ton message. " +
-                    "Je suis Dalila, ton assistante vocale.";
-            } else if (detectedLanguage === "en") {
-                voiceLanguage = "en";
-                responseText =
-                    "Hello! I received your message. " +
-                    "I'm Dalila, your voice assistant.";
-            } else {
-                throw new Error(
-                    "Langue détectée non prise en charge. " +
-                    "Pour ce test, utilise le français ou l'anglais."
-                );
+            const reply = await askDalila(data.text, detectedLanguage);
+
+            // 3. Affichage de la réponse écrite : elle ne dépend jamais de la voix
+            answerText.textContent = reply.message;
+
+            const voiceLanguage = VOICE_LANGUAGES.includes(reply.lang)
+                ? reply.lang
+                : null;
+
+            if (!voiceLanguage) {
+                statusText.textContent =
+                    "✅ Réponse écrite. Pas encore de voix pour la langue : " +
+                    reply.lang + ".";
+                return;
             }
 
-            // 3. Affichage de la réponse temporaire
-            answerText.textContent = responseText;
+            const responseText = textToSpeak(reply.message);
 
             // 4. Génération de la voix avec l'API TTS
             statusText.textContent =

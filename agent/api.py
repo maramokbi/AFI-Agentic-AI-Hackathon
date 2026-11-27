@@ -133,7 +133,10 @@ def chatbot(demande: Demande) -> Reponse:
                     demande.contexte.get("session_id"), historique))
             except Exception:
                 pass
-        resultat = agent.repondre(compris["question_fr"], historique)
+        if agent.note_contexte(demande.contexte):   # zone ou lot affiché sur la carte
+            resultat = agent.repondre(compris["question_fr"], historique, demande.contexte)
+        else:
+            resultat = agent.repondre(compris["question_fr"], historique)
 
     return Reponse(
         message=rediger(resultat["message"], lang, compris.get("ecriture", "latin")),

@@ -342,9 +342,27 @@ def _introduction(texte: str) -> str:
     return phrase.group(1).strip()
 
 
-def repondre(message: str, history: Optional[list[dict]] = None) -> dict:
+def note_contexte(contexte: Optional[dict]) -> str:
+    """Phrase qui dit à Qwen ce que le visiteur regarde sur la carte (zone, lot)."""
+    contexte = contexte or {}
+    morceaux = []
+    if str(contexte.get("zone_id") or "").isdigit():
+        morceaux.append(f"la zone de code {int(contexte['zone_id'])}")
+    if str(contexte.get("lot_id") or "").isdigit():
+        morceaux.append(f"le lot d'identifiant {int(contexte['lot_id'])}")
+    if not morceaux:
+        return ""
+    return ("Le visiteur regarde en ce moment " + " et ".join(morceaux) + " sur la carte. "
+            "S'il dit « cette zone », « ici » ou « ce lot », c'est de cela qu'il parle : "
+            "utilise ce code dans les outils.")
+
+
+def repondre(message: str, history: Optional[list[dict]] = None,
+             contexte: Optional[dict] = None) -> dict:
     """Répond à une question en français. Renvoie message, source, action et les outils appelés."""
     messages = [{"role": "system", "content": CONSIGNES}]
+    if note_contexte(contexte):
+        messages.append({"role": "system", "content": note_contexte(contexte)})
     messages += [{"role": h["role"], "content": h["content"]} for h in (history or [])]
     messages.append({"role": "user", "content": message})
 

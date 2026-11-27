@@ -5,6 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from pathlib import Path
+import os
 import tempfile
 import requests
 
@@ -17,7 +18,9 @@ app = FastAPI(
 )
 
 WIDGET_DIR = Path(__file__).parent / "widget"
-TTS_API_URL = "http://127.0.0.1:8001/tts"
+# Ports de l'équipe (FUSION.md) : agent 8000, admin des données 8001, cette API voix 8002.
+# Le moteur Pocket TTS (produit.tts_api) passe donc de 8001 à 8003.
+TTS_API_URL = os.environ.get("DALILA_TTS_URL", "http://127.0.0.1:8003/tts")
 
 app.mount("/widget", StaticFiles(directory=WIDGET_DIR), name="widget")
 

@@ -9,6 +9,7 @@
 Lancement (depuis Documents\\dalila, environnement activé) :
     uvicorn produit.site_local.serveur:app --port 8000
 Puis ouvrir http://localhost:8000/#assistant
+Ports de l'équipe (FUSION.md) : agent + page 8000, admin 8001, voix 8002, moteur vocal 8003.
 """
 
 import mimetypes
@@ -47,6 +48,21 @@ async def chatbot_du_site(requete: Request) -> JSONResponse:
         "success": True, "message": reponse.message,
         "log_id": reponse.log_id, "action": reponse.action,
     })
+
+
+@app.post("/chatbot/avis")
+async def avis_du_site(requete: Request) -> JSONResponse:
+    """Pouce levé ou baissé sous une réponse. Un avis négatif part dans les
+    « Questions à traiter » de l'admin de P2, si la couche données est installée."""
+    corps = await requete.json()
+    if str(corps.get("avis")) in ("0", "-1", "false", "False"):
+        try:
+            from donnees.signalements import signaler
+            signaler(f"Réponse n° {corps.get('log_id')} jugée pas utile", type="avis_negatif",
+                     details={"log_id": corps.get("log_id"), "commentaire": corps.get("commentaire")})
+        except Exception:
+            pass   # l'avis ne doit jamais faire échouer la page
+    return JSONResponse({"success": True})
 
 
 def _dans(dossier: Path, chemin: str) -> Path | None:
