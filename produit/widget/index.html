@@ -229,9 +229,6 @@
 
             const data = await sttResponse.json();
 
-console.log("Réponse STT :", data);
-alert("Transcription reçue : " + data.text);
-
             if (!sttResponse.ok) {
                 throw new Error(data.detail || "Erreur de transcription");
             }

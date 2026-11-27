@@ -1,10 +1,10 @@
-﻿
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from produit.tts import generate_speech
@@ -42,7 +42,8 @@ async def synthesize(request: SpeechRequest):
         return FileResponse(
             temp_path,
             media_type="audio/wav",
-            filename="dalila.wav"
+            filename="dalila.wav",
+            background=BackgroundTask(temp_path.unlink, missing_ok=True)
         )
 
     except ValueError as error:
