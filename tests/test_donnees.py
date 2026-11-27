@@ -353,3 +353,11 @@ def test_lot_pres_d_un_port_le_moins_cher(monkeypatch):
     assert r["nombre"] >= 1 and all(z["proximite"]["distance_km"] <= 30 for z in r["zones"])
     d = o.details_zone(931803)
     assert ("Port (La Goulette)", "140", "km") in [(c["zc_libelle_francais"], c["zc_distance"], c["zc_unite"]) for c in d["commodites"]]
+
+
+@base
+def test_recherche_par_mots_cles_avec_les_lieux_corriges():
+    from donnees.recherche import lieux_corriges
+    assert lieux_corriges("hauteur maximale fi el kreb") == ("hauteur maximale fi El Krib", 931803)
+    assert lieux_corriges("zones industrielles à gaseline") == ("zones industrielles à Kasserine", None)
+    assert lieux_corriges("Quelle hauteur maximale ?", "9addech l'hauteur fi el kreb")[1] == 931803

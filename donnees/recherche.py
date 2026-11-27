@@ -138,6 +138,24 @@ def elargir(question_fr: str, question_originale: str | None = None) -> str:
     return question_fr + (" " + " ".join(sorted(ajouts)) if ajouts else "")
 
 
+def lieux_corriges(question_fr: str, question_originale: str | None = None) -> tuple[str, int | None]:
+    """Question pour la recherche par mots-clés, lieux écrits sous leur nom officiel
+    (« gaseline » → Kasserine), et code de la zone citée s'il y en a une.
+
+    Les vecteurs tolèrent déjà les fautes : seule la recherche plein texte en a besoin.
+    """
+    try:
+        from donnees.entites import corriger_lieux, resoudre_lieux
+
+        lieux = resoudre_lieux(question_fr)
+        zone = next((l["code_zone"] for l in lieux if l["type"] == "zone"), None)
+        if zone is None and question_originale:
+            zone = next((l["code_zone"] for l in resoudre_lieux(question_originale) if l["type"] == "zone"), None)
+        return corriger_lieux(question_fr, lieux), zone
+    except Exception:  # noqa: BLE001 - résolveur indisponible : la question telle quelle
+        return question_fr, None
+
+
 def rechercher_documents(question_fr: str, question_originale: str | None = None,
                          code_zone: int | None = None, origines: list[str] | None = None,
                          k: int | None = None, candidats: int = 30,
@@ -152,8 +170,11 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
 
     r = config()["recherche"]
     k = k or r["resultats"]
+    question_mots, zone_comprise = lieux_corriges(question_fr, question_originale)
+    if code_zone is None:
+        code_zone = zone_comprise          # « hauteur fi el kreb » : chercher d'abord chez El Krib
     filtre, params = _filtre(code_zone, origines)
-    texte_mots = elargir(question_fr, question_originale)
+    texte_mots = elargir(question_mots, question_originale)
     listes: list[list[int]] = []
     conn = connexion_lecture()
     with conn.cursor() as cur:
