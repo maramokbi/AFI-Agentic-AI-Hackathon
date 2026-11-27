@@ -31,6 +31,7 @@ from typing import Any, Optional
 from donnees.reglages import config, connexion_lecture
 
 SERVICES_ID_MIN, SERVICES_ID_MAX = 12, 25
+SOURCE_FAQ = "FAQ officielle de l'AFI"   # libellé montré au visiteur ; l'identifiant reste dans « source »
 _question: contextvars.ContextVar[dict | None] = contextvars.ContextVar("question_dalila", default=None)
 
 
@@ -70,10 +71,15 @@ def _gouvernorat(nom: Any) -> Optional[dict]:
     if str(nom).strip().isdigit():
         r = _lignes("SELECT id, nom_fr FROM dalila.gouvernorats WHERE id = %s", (int(nom),))
         return r[0] if r else None
-    for g in _lignes("SELECT id, nom_fr, nom_ar FROM dalila.gouvernorats"):
+    gouvernorats = _lignes("SELECT id, nom_fr, nom_ar FROM dalila.gouvernorats")
+    for g in gouvernorats:
         if _simple(nom) in (_simple(g["nom_fr"]), _simple(g["nom_ar"])):
             return g
-    return None
+    # forme mal écrite ou tunisienne (« gaseline », « binzart », « kef ») : résolveur commun
+    from donnees.entites import resoudre_lieux
+
+    compris = next((l["nom"] for l in resoudre_lieux(str(nom)) if l["type"] == "gouvernorat"), None)
+    return next((g for g in gouvernorats if g["nom_fr"] == compris), None)
 
 
 def _signaler(type_: str, sujet: str | None = None, **kw) -> None:
@@ -191,6 +197,8 @@ def rechercher_zones(gouvernorat: Optional[str] = None, surface_min: Optional[fl
                     if _contient(r["t"], commodite)}
             zones = [z for z in zones if z["code_zone"] in avec]
     resultat = {"ok": True, "nombre": min(len(zones), 5), "zones": [_zone_p3(z) for z in zones[:5]]}
+    if g is not None:
+        resultat["gouvernorat_compris"] = g["nom_fr"]   # nom officiel retenu (« gaseline » → Kasserine)
     for z in resultat["zones"]:
         if z["code_zone"] in proximite:
             p = proximite[z["code_zone"]]
@@ -276,7 +284,7 @@ def service_afi(nom: str) -> dict[str, Any]:
         return {"ok": False, "erreur": f"Service inconnu : {nom}",
                 "services_disponibles": [f["question"] for f in fiches]}
     return {"ok": True, "service": trouve["question"], "fiche": trouve["reponse"],
-            "source": f"chatbot_connaissances:{trouve['id']}"}
+            "source": f"chatbot_connaissances:{trouve['id']}", "source_libelle": SOURCE_FAQ}
 
 
 def contact_afi() -> dict[str, Any]:
@@ -285,7 +293,8 @@ def contact_afi() -> dict[str, Any]:
                     "ORDER BY id LIMIT 1")
     if not fiche:
         return {"ok": False, "erreur": "Fiche de contact introuvable"}
-    return {"ok": True, "contact": fiche[0]["reponse"], "source": f"chatbot_connaissances:{fiche[0]['id']}"}
+    return {"ok": True, "contact": fiche[0]["reponse"], "source": f"chatbot_connaissances:{fiche[0]['id']}",
+            "source_libelle": SOURCE_FAQ}
 
 
 # ---------------------------------------------------------------- nouveaux outils

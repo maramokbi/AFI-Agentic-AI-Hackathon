@@ -276,6 +276,17 @@ def test_outils_agent_compatibles_p3(monkeypatch):
 
 
 @base
+def test_gouvernorat_mal_ecrit_et_libelle_de_source(monkeypatch):
+    from donnees import outils_agent as o
+    monkeypatch.setattr(o, "_signaler", lambda *a, **k: None)
+    for forme in ("gaseline", "Kasserine", "القصرين"):
+        r = o.rechercher_zones(gouvernorat=forme)
+        assert r["ok"] and r["gouvernorat_compris"] == "Kasserine", forme
+    assert o.contact_afi()["source_libelle"] == "FAQ officielle de l'AFI"
+    assert o.service_afi("mainlevée")["source_libelle"] == "FAQ officielle de l'AFI"
+
+
+@base
 def test_aucun_lot_propose_le_plus_proche_et_signale(monkeypatch):
     from donnees import outils_agent as o
     vus = []

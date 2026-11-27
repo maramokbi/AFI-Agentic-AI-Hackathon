@@ -185,6 +185,7 @@ def service_afi(nom: str) -> dict[str, Any]:
         "service": fiche["question"],
         "fiche": fiche["reponse"],
         "source": f"chatbot_connaissances:{int(fiche['id'])}",
+        "source_libelle": "FAQ officielle de l'AFI",
     }
 
 
@@ -199,4 +200,5 @@ def contact_afi() -> dict[str, Any]:
         "ok": True,
         "contact": fiche["reponse"],
         "source": f"chatbot_connaissances:{int(fiche['id'])}",
+        "source_libelle": "FAQ officielle de l'AFI",
     }
