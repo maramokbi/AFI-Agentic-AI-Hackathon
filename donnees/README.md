@@ -247,7 +247,7 @@ python -m donnees.vecteurs_kaggle importer donnees/sortie_ocr/kaggle/embed_outpu
 ## Partager la base avec l'équipe (sans refaire OCR ni vecteurs)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 exporter   # -> donneesase\dalila_base.dump (28 Mo)
+powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 exporter   # -> donnees\base\dalila_base.dump (28 Mo)
 git add donnees/base/dalila_base.dump ; git commit -m "base : …" ; git push   # dépôt privé
 # chez le coéquipier : git pull, docker compose up -d, puis
 powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 importer
