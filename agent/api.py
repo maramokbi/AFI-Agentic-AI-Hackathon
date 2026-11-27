@@ -10,6 +10,7 @@ Test      : http://localhost:8000/docs
 
 import contextlib
 import itertools
+import logging
 import re
 import threading
 from typing import Any, Literal, Optional
@@ -19,6 +20,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from agent import agent
+
+# Journal de l'API (préchauffage, durées) : visible dans la console d'uvicorn.
+journal = logging.getLogger("dalila")
+if not journal.handlers:
+    _sortie = logging.StreamHandler()
+    _sortie.setFormatter(logging.Formatter("%(asctime)s dalila %(levelname)s %(message)s", "%H:%M:%S"))
+    journal.addHandler(_sortie)
+    journal.setLevel(logging.INFO)
+    journal.propagate = False
 
 # Les 8 langues du cahier des charges (les mêmes que dans config.yaml).
 Langue = Literal["tn", "fr", "en", "ar", "dz", "ly", "de", "tr"]
@@ -103,28 +113,59 @@ _SALUTATION = re.compile(
     r"(?:\s+dalila)?[\s!.,؟?]*", re.I)
 
 
+PRECHAUFFAGE = {"termine": False}
+
+
 def _prechauffer() -> None:
-    """Charge Qwen, et le modèle de recherche de P2 s'il est installé : le 1er appel est lent."""
-    agent.prechauffer()
+    """Charge les noms de lieux, Qwen, et le modèle de recherche de P2 s'il est installé :
+    sans cela, la première question est lente. /health dit quand c'est terminé."""
+    try:
+        from donnees.entites import resoudre_lieux
+        resoudre_lieux("préchauffage")
+    except Exception as erreur:
+        journal.warning("noms de lieux non chargés : %s", erreur)
+    if not agent.prechauffer():
+        journal.warning("Ollama ne répond pas : les questions complexes passeront en mode dégradé.")
     if agent.RECHERCHE_DOCUMENTS:
         try:
             from donnees.recherche import prechauffer
             prechauffer()
-        except Exception:
-            pass
+        except Exception as erreur:
+            journal.warning("préchauffage de la recherche dans les documents échoué : %s", erreur)
+    PRECHAUFFAGE["termine"] = True
+    journal.info("préchauffage terminé")
 
 
 @app.on_event("startup")
 def demarrage() -> None:
+    if not agent.RECHERCHE_DOCUMENTS:
+        journal.warning("RECHERCHE DANS LES DOCUMENTS DÉSACTIVÉE : sentence-transformers n'est pas installé "
+                        "(pip install -r requirements.txt). Dalila ne citera ni la FAQ ni les cahiers des charges.")
     threading.Thread(target=_prechauffer, daemon=True).start()   # sans retarder le démarrage
+
+
+def _base_joignable() -> bool:
+    """SELECT 1 sur la base de P2 ; False si elle est arrêtée ou absente."""
+    if not agent.SUR_BASE:
+        return False
+    try:
+        return agent.outils._lignes("SELECT 1 AS ok")[0]["ok"] == 1
+    except Exception:
+        return False
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    """Dit si le service répond, et quelles parties sont encore simulées."""
+    """Dit si le service répond, quelles parties sont simulées, et l'état des données."""
     return {
         "status": "ok",
         "simule": {"normaliser": NORMALISER_SIMULE, "rediger": REDIGER_SIMULE},
+        "donnees": {
+            "base": agent.SUR_BASE,
+            "recherche_documents": agent.RECHERCHE_DOCUMENTS,
+            "base_joignable": _base_joignable(),
+            "prechauffage_termine": PRECHAUFFAGE["termine"],
+        },
     }
 
 

@@ -106,6 +106,17 @@ def test_health_dit_ce_qui_est_simule():
     etat = api.health()
     assert etat["status"] == "ok"
     assert set(etat["simule"]) == {"normaliser", "rediger"}
+    assert set(etat["donnees"]) == {"base", "recherche_documents", "base_joignable", "prechauffage_termine"}
+    assert all(isinstance(v, bool) for v in etat["donnees"].values())
+
+
+def test_avertissement_si_la_recherche_documents_est_coupee(monkeypatch, caplog):
+    monkeypatch.setattr(api.agent, "RECHERCHE_DOCUMENTS", False)
+    monkeypatch.setattr(api.threading, "Thread", lambda **k: type("T", (), {"start": lambda self: None})())
+    monkeypatch.setattr(api.journal, "propagate", True)
+    with caplog.at_level("WARNING", logger="dalila"):
+        api.demarrage()
+    assert "RECHERCHE DANS LES DOCUMENTS DÉSACTIVÉE" in caplog.text
 
 
 def test_voie_rapide_sans_modele(faux_agent, monkeypatch):
