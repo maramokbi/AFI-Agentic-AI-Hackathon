@@ -1816,7 +1816,7 @@ const I18N = {
         confirmerDeconnexion:"Voulez-vous vous déconnecter ?",
         connexionEnCours:"Connexion…", creationEnCours:"Création…",
         connexionReussie:"Connexion réussie ! Redirection…", compteCreeMsg:"Compte créé ! Redirection…",
-        cinRneObligatoire:"Le numéro CIN / RNE est obligatoire.", desoleErreur:"Désolé, une erreur est survenue. Veuillez réessayer.",
+        cinRneObligatoire:"Le numéro CIN / RNE est obligatoire.", desoleErreur:"Désolé, une erreur est survenue. Veuillez réessayer.", dalilaReflechit:"Dalila réfléchit…",
         recuperationMdpMsg:"Voulez-vous envoyer une demande de récupération de mot de passe à un administrateur ?",
         envoyerDemandeRecuperation:"Envoyer la demande", envoiDemandeEnCours:"Envoi…", demandeEnvoyeeMsg:"Votre demande a été envoyée à un administrateur, qui vous contactera prochainement.",
     },
@@ -1990,7 +1990,7 @@ const I18N = {
         confirmerDeconnexion:"Do you want to log out?",
         connexionEnCours:"Logging in…", creationEnCours:"Creating…",
         connexionReussie:"Login successful! Redirecting…", compteCreeMsg:"Account created! Redirecting…",
-        cinRneObligatoire:"The National ID / RNE number is required.", desoleErreur:"Sorry, an error occurred. Please try again.",
+        cinRneObligatoire:"The National ID / RNE number is required.", desoleErreur:"Sorry, an error occurred. Please try again.", dalilaReflechit:"Dalila is thinking…",
         recuperationMdpMsg:"Do you want to send a password recovery request to an administrator?",
         envoyerDemandeRecuperation:"Send request", envoiDemandeEnCours:"Sending…", demandeEnvoyeeMsg:"Your request has been sent to an administrator, who will contact you shortly.",
     },
@@ -2164,7 +2164,7 @@ const I18N = {
         confirmerDeconnexion:"هل تريد تسجيل الخروج؟",
         connexionEnCours:"جارٍ تسجيل الدخول…", creationEnCours:"جارٍ الإنشاء…",
         connexionReussie:"تم تسجيل الدخول بنجاح! جارٍ التحويل…", compteCreeMsg:"تم إنشاء الحساب! جارٍ التحويل…",
-        cinRneObligatoire:"رقم بطاقة التعريف / السجل التجاري إلزامي.", desoleErreur:"عذرًا، حدث خطأ. يرجى المحاولة مرة أخرى.",
+        cinRneObligatoire:"رقم بطاقة التعريف / السجل التجاري إلزامي.", desoleErreur:"عذرًا، حدث خطأ. يرجى المحاولة مرة أخرى.", dalilaReflechit:"دليلة تفكّر…",
         recuperationMdpMsg:"هل تريد إرسال طلب استعادة كلمة المرور إلى مسؤول؟",
         envoyerDemandeRecuperation:"إرسال الطلب", envoiDemandeEnCours:"جارٍ الإرسال…", demandeEnvoyeeMsg:"تم إرسال طلبك إلى مسؤول، وسيتواصل معك قريبًا.",
     },
@@ -7132,7 +7132,7 @@ function sendChatbot(msg, intent) {
     document.getElementById('chatbotWindow').classList.add('cgp-commence');   // accueil masqué
     appendChatMsg(msg, 'user', 'chatbotMessages');
     chatHistory.push({ role: 'user', content: msg });
-    const typingId = appendChatMsg('…', 'bot typing', 'chatbotMessages');
+    const typingId = appendChatMsg(t('dalilaReflechit'), 'bot typing', 'chatbotMessages');   // attente visible (réponse jusqu'à 35 s)
     const btn = document.getElementById('chatbotSend');
     btn.disabled = true;
 
