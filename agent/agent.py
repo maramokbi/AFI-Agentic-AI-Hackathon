@@ -584,8 +584,8 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
         return [("comparer_zones", executer_outil("comparer_zones", {"zones": zones}))]
     if zones:
         if _REGLES.search(message) and "regles_zone" in FONCTIONS:
-            filtre = (["activites_autorisees", "activites_interdites"]
-                      if re.search(r"autoris|interdit|activit", message, re.I) else None)
+            filtre = [regle for motif, regles in _TYPES_DE_REGLES if re.search(motif, message, re.I)
+                      for regle in regles] or None
             arguments = {"code_zone": zones[0]} | ({"regles": filtre} if filtre else {})
             regles = executer_outil("regles_zone", arguments)
             if not regles.get("regles"):   # pas de règle enregistrée : son cahier des charges, puis la FAQ
@@ -617,6 +617,20 @@ _DOCUMENTS = re.compile(
     r"d[ée]marche|pi[èe]ces?\b|documents?|dossier|conditions?|proc[ée]dure|[ée]tapes?|acqu[ée]rir|acquisition|"
     r"obligations?|d[ée]lais?|r[èe]gles?|r[èe]glement|cahiers? des charges|hauteur|\bcos\b|\bcuf\b|retraits?|"
     r"avantages?|incitations?|primes?|subventions?|fonctionne|missions?|qu.est.ce que l.afi|apii", re.I)
+
+
+# Mot de la question → filtre de regles_zone (vu : « hauteur max fi El Kreb » listait toutes les règles).
+_TYPES_DE_REGLES = [
+    (r"autoris|interdit|activit", ["activites_autorisees", "activites_interdites"]),
+    (r"hauteur|[ée]tages?|\bhaut\b", ["hauteur_max"]),
+    (r"\bcos\b|coefficient d.occupation", ["cos"]),
+    (r"\bcuf\b|coefficient d.utilisation", ["cuf"]),
+    (r"retraits?|recul|limites? s[ée]paratives?", ["retrait"]),
+    (r"cl[ôo]tures?|\bmurs?\b", ["clotures"]),
+    (r"superficie minimale|surface minimale|taille minimale", ["superficie_min"]),
+    (r"espaces? verts?|plantation", ["espaces_verts"]),
+    (r"stationnement|parking|places?\b", ["stationnement"]),
+]
 
 
 def _demande_vague(message: str) -> bool:

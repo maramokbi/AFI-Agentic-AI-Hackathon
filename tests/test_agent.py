@@ -425,12 +425,12 @@ def test_zone_mal_ecrite_reconnue():
 
 def test_regles_d_une_zone_mal_ecrite(monkeypatch):
     recu = []
-    _avec_outil_p2(monkeypatch, "regles_zone", lambda code_zone, regles=None: recu.append(code_zone) or
+    _avec_outil_p2(monkeypatch, "regles_zone", lambda code_zone, regles=None: recu.append((code_zone, regles)) or
                    {"ok": True, "regles": [{"valeur": "Hauteur maximale 12 m", "extrait": "", "page": 39,
                                             "url_page": "u#page=39"}]})
     monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
     r = agent.repondre("hauteur maximale à El Kreb")
-    assert recu == [931803] and "[[PDF:u#page=39:page 39]]" in r["message"]
+    assert recu == [(931803, ["hauteur_max"])] and "[[PDF:u#page=39:page 39]]" in r["message"]
 
 
 def test_la_zone_citee_est_donnee_a_la_recherche_documents(monkeypatch):
