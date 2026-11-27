@@ -67,7 +67,7 @@ def test_aucune_conclusion_apres_une_erreur_d_outil(monkeypatch):
     r = agent.repondre("Parle-moi de la zone Atlantide")
     assert "Il n'y a pas" not in r["message"]
     assert "Je n'ai pas trouvé cette information" in r["message"]
-    assert "chatbot_connaissances:26" in r["message"]            # le contact de l'AFI est donné
+    assert "Source : FAQ officielle de l'AFI" in r["message"]            # le contact de l'AFI est donné
 
 
 def test_phrase_coupee_retiree(monkeypatch):
@@ -85,7 +85,8 @@ def test_papier_pour_la_banque_mene_au_bon_service(monkeypatch):
     brancher(monkeypatch, texte("Pourriez-vous préciser le service ?"))
     r = agent.repondre("La banque me demande un papier pour mon prêt")
     assert recu == ["hypothèque"]
-    assert r["message"] == "Fiche hypothèque.\nSource : chatbot_connaissances:19"
+    assert r["message"] == "**Attestation d'insertion d'hypothèque**\nFiche hypothèque.\nSource : FAQ officielle de l'AFI"
+    assert "chatbot_connaissances" not in r["message"]   # l'identifiant reste dans resultat["source"]
 
 
 def test_demande_vague_propose_les_8_services(monkeypatch):
@@ -167,7 +168,7 @@ def test_regles_sans_lignes_de_sommaire():
 def test_reponses_fixes():
     r = agent.reponse_fixe(agent.MESSAGE_HORS_SUJET, avec_contact=True)
     assert r["source"] == "regle" and "sort de ce cadre" in r["message"]
-    assert "chatbot_connaissances:26" in r["message"]
+    assert "Source : FAQ officielle de l'AFI" in r["message"]
 
 
 def texte(contenu):
@@ -300,7 +301,7 @@ def test_cinq_tours_au_maximum(monkeypatch):
     faux = brancher(monkeypatch, outil("contact_afi"))   # Qwen redemande un outil sans fin
     r = agent.repondre("Comment vous joindre ?")
     assert len(faux.appels) == 5
-    assert "chatbot_connaissances:26" in r["message"]     # on répond quand même, par le gabarit
+    assert "Source : FAQ officielle de l'AFI" in r["message"]     # on répond quand même, par le gabarit
 
 
 def test_outil_inconnu_ne_bloque_pas(monkeypatch):
@@ -357,7 +358,7 @@ def test_mode_degrade_si_ollama_ne_repond_pas(monkeypatch):
     r = agent.repondre("Que pensez-vous de mon projet ?")
     assert r["source"] == "regle" and r["outils"] == []
     assert "Je n'arrive pas à répondre" in r["message"] and "factice" not in r["message"]
-    assert "chatbot_connaissances:26" in r["message"]            # le contact de l'AFI est donné
+    assert "Source : FAQ officielle de l'AFI" in r["message"]            # le contact de l'AFI est donné
 
 
 def test_ollama_lache_apres_un_outil_on_garde_le_resultat(monkeypatch):
@@ -494,6 +495,15 @@ def test_les_chiffres_des_passages_sont_acceptes(monkeypatch):
              texte("La hauteur maximale est de 12 mètres."))
     r = agent.repondre("hauteur maximale des constructions à Ras El Morj")
     assert r["message"].startswith("La hauteur maximale est de 12 mètres.")
+
+
+def test_fiche_mise_en_forme():
+    fiche = "Attestation de mainlevée — frais : 50 DT.\r\nÉtapes : 1) demande écrite ; 2) vérification ; 3) remise."
+    assert agent.mise_en_forme_fiche(fiche) == (
+        "**Attestation de mainlevée**\nFrais : 50 DT.\nÉtapes :\n1) demande écrite\n2) vérification\n3) remise.")
+    r = agent.gabarit_fiche({"ok": True, "contact": "Téléphone +216 71 124 260.", "source": "chatbot_connaissances:26"},
+                            "contact")
+    assert r == "Téléphone +216 71 124 260.\nSource : FAQ officielle de l'AFI"
 
 
 def test_les_consignes_orientent_vers_les_documents():

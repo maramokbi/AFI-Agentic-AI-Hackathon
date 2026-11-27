@@ -241,8 +241,37 @@ def gabarit_details(resultat: dict) -> str:
     return "\n".join(lignes) + "\n[[CHOIX:Voir les lots]]"
 
 
+def mise_en_forme_fiche(fiche: str, titre: Optional[str] = None) -> str:
+    """Fiche lisible : titre en gras, frais sur une ligne, étapes « 1) … 2) … » une par ligne.
+
+    « Attestation de mainlevée — frais : 50 DT.\\nÉtapes : 1) demande ; 2) dépôt. » devient
+    « **Attestation de mainlevée**\\nFrais : 50 DT.\\nÉtapes :\\n1) demande\\n2) dépôt. »
+    """
+    lignes = [l.strip() for l in str(fiche or "").replace("\r", "").split("\n") if l.strip()]
+    sortie = []
+    if lignes and " — " in lignes[0]:
+        tete, _, reste = lignes.pop(0).partition(" — ")
+        sortie.append(f"**{tete.strip()}**")
+        if reste.strip():
+            sortie.append(reste.strip()[0].upper() + reste.strip()[1:])
+    elif titre:
+        sortie.append(f"**{titre.strip()}**")
+    for ligne in lignes:
+        morceaux = re.split(r"\s*;?\s*(?=(?<![\w)])\d{1,2}\)\s)", ligne)
+        if len(morceaux) >= 3:                       # au moins deux étapes numérotées
+            if morceaux[0].strip():
+                sortie.append(morceaux[0].strip())
+            sortie += [m.strip().rstrip(";").strip() for m in morceaux[1:] if m.strip()]
+        else:
+            sortie.append(ligne)
+    return "\n".join(sortie)
+
+
 def gabarit_fiche(resultat: dict, cle: str) -> str:
-    return f"{resultat[cle]}\nSource : {resultat['source']}"
+    """Fiche de service ou de contact. La source montrée est un libellé lisible ; l'identifiant
+    technique (chatbot_connaissances:26) reste dans resultat["source"]."""
+    titre = resultat.get("service") if cle == "fiche" else None
+    return f"{mise_en_forme_fiche(resultat[cle], titre)}\nSource : {resultat.get('source_libelle') or SOURCE_FAQ}"
 
 
 def _plus_proche(commodites: list[dict], genre: str) -> str:
