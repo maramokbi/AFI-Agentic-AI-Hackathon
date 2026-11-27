@@ -10,3 +10,6 @@ pytest==9.2.0
 ollama==0.6.3
 psycopg[binary]>=3.2
 pgvector>=0.3
+# Recherche dans les documents (rechercher_documents, bge-m3). Sans lui, l'agent la désactive :
+# /health le signale (donnees.recherche_documents = false).
+sentence-transformers>=3.0
