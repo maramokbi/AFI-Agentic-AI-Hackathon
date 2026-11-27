@@ -1,0 +1,17 @@
+# Base de Rafik : PostgreSQL 17 + pgvector (même image que la couche données de Dalila), sur le port 5433.
+#   docker compose up -d
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: rafik-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rafik
+      POSTGRES_USER: rafik
+      POSTGRES_PASSWORD: ${RAFIK_DB_PASSWORD:-rafik}
+    ports:
+      - "5433:5432"
+    volumes:
+      - rafik_pgdata:/var/lib/postgresql/data
+volumes:
+  rafik_pgdata:

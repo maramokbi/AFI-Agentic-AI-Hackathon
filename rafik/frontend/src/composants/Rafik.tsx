@@ -1,0 +1,300 @@
+import { Check, CircleAlert, FileText, Flag, Loader2, RotateCcw, Send, ShieldCheck, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { api, refUrl, type Source } from "../api";
+import { useApp } from "../contexte";
+import { Bouton, Simule, Tampon } from "../ui";
+
+interface Etape { outil: string; libelle: string }
+interface Proposition { reference: string; type: string; libelle: string; date: string; detail?: string; simule: boolean }
+interface Msg {
+  role: "user" | "assistant"; texte: string; etapes?: Etape[]; sources?: Source[]; controles?: any;
+  propositions?: Proposition[]; documents?: { reference: string; type: string; url: string }[];
+  echange_id?: number; en_cours?: boolean; confirmees?: Record<number, "ok" | string>;
+}
+
+const EXEMPLES: Record<string, string[]> = {
+  general: [
+    "Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ?",
+    "Quelles échéances sont dépassées ou proches cette semaine ?",
+    "شنوة الآجال بعد القبول النهائي متاع الصفقة ؟",
+    "ما هي اللجنة المختصة بفتح العروض في الإجراءات المبسطة ؟",
+  ],
+  marche: [
+    "Fais le point sur ce marché : étapes, échéances et points à vérifier.",
+    "Quelle commission est compétente pour la prochaine étape ?",
+    "Prépare le projet de PV d'ouverture des offres.",
+  ],
+};
+
+/** Rendu d'une réponse : paragraphes, listes, gras, citations « [Art. N — …] » en tampons cliquables. */
+function Reponse({ texte }: { texte: string }) {
+  const lignes = texte.split("\n");
+  const blocs: ReactNode[] = [];
+  let liste: string[] = [];
+  const vider = () => {
+    if (liste.length) {
+      blocs.push(<ul key={blocs.length} className="my-1.5 space-y-1 ps-5 [list-style:disc]">
+        {liste.map((l, i) => <li key={i} dir="auto">{enLigne(l)}</li>)}</ul>);
+      liste = [];
+    }
+  };
+  for (const l of lignes) {
+    const m = l.match(/^\s*(?:[-*•–]|\d+[.)])\s+(.*)$/);
+    if (m) { liste.push(m[1]); continue; }
+    vider();
+    if (l.trim()) blocs.push(<p key={blocs.length} dir="auto" className="my-1.5">{enLigne(l)}</p>);
+  }
+  vider();
+  return <div className="text-[14.5px] leading-relaxed text-ink">{blocs}</div>;
+}
+
+function enLigne(s: string): ReactNode[] {
+  const morceaux = s.split(/(\[[^\]]{2,90}\]|\*\*[^*]+\*\*)/g);
+  return morceaux.map((p, i) => {
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={i}>{p.slice(2, -2)}</strong>;
+    if (p.startsWith("[") && p.endsWith("]")) {
+      const inner = p.slice(1, -1);
+      const art = inner.match(/^(?:Art(?:icle)?\.?|الفصل)\s*(\d{1,3})/i);
+      if (art) return <Fragment key={i}> <Tampon libelle={inner} numero={Number(art[1])} /> </Fragment>;
+      const mar = inner.match(/^Marché\s+((?:SIM-)?\d{2}\/\d{4})/i);
+      if (mar) return <Link key={i} to={`/marches/${refUrl(mar[1])}`} className="tampon text-umber hover:bg-umber-soft">{inner}</Link>;
+      return <span key={i} className="tampon text-ink-2">{inner}</span>;
+    }
+    return <Fragment key={i}>{p}</Fragment>;
+  });
+}
+
+function Controles({ c }: { c: any }) {
+  const { t } = useApp();
+  if (!c) return null;
+  if (c.mode === "refus") return <Pastille ton="stamp" icone={<ShieldCheck size={13} />}>{t("refus")}</Pastille>;
+  if (c.mode === "degrade") return <Pastille ton="saffron" icone={<CircleAlert size={13} />}>{t("mode_degrade")}</Pastille>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {c.mode === "sur" && <Pastille ton="saffron" icone={<ShieldCheck size={13} />}>{t("mode_sur")}</Pastille>}
+      <Pastille ton={c.nombres_verifies ? "olive" : "saffron"} icone={c.nombres_verifies ? <Check size={13} /> : <CircleAlert size={13} />}>
+        {t("chiffres_verifies")}
+      </Pastille>
+      <Pastille ton={c.citations_verifiees ? "olive" : "saffron"} icone={c.citations_verifiees ? <Check size={13} /> : <CircleAlert size={13} />}>
+        {t("citations_verifiees")}
+      </Pastille>
+      {c.corrigee && <Pastille ton="steel">Corrigée après contrôle</Pastille>}
+      {c.injection_detectee && <Pastille ton="stamp">Instruction suspecte ignorée</Pastille>}
+    </div>
+  );
+}
+
+function Pastille({ children, ton, icone }: { children: ReactNode; ton: string; icone?: ReactNode }) {
+  const c: Record<string, string> = { olive: "text-olive bg-olive-soft", saffron: "text-saffron bg-saffron-soft",
+    stamp: "text-stamp bg-stamp-soft", steel: "text-steel bg-steel-soft" };
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${c[ton]}`}>{icone}{children}</span>;
+}
+
+export function Rafik() {
+  const { t, role, marcheCourant, question, setChatOuvert, rafraichir, langue } = useApp();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [saisie, setSaisie] = useState("");
+  const [occupe, setOccupe] = useState(false);
+  const [session] = useState(() => Math.random().toString(36).slice(2));
+  const bas = useRef<HTMLDivElement>(null);
+  const champ = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => { bas.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+  useEffect(() => { if (question) envoyer(question.texte); }, [question?.n]); // eslint-disable-line
+
+  const maj = (f: (m: Msg) => Msg) => setMsgs((ms) => ms.map((m, i) => (i === ms.length - 1 ? f(m) : m)));
+
+  async function envoyer(texte: string) {
+    const q = texte.trim();
+    if (!q || occupe) return;
+    setSaisie("");
+    setOccupe(true);
+    const historique = msgs.filter((m) => !m.en_cours).slice(-8).map((m) => ({ role: m.role, content: m.texte }));
+    setMsgs((ms) => [...ms, { role: "user", texte: q }, { role: "assistant", texte: "", etapes: [], en_cours: true }]);
+    try {
+      const rep = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Rafik-Role": role },
+        body: JSON.stringify({ message: q, historique, contexte: { marche: marcheCourant }, session_id: session }),
+      });
+      if (!rep.ok || !rep.body) throw new Error(`Erreur ${rep.status}`);
+      const lecteur = rep.body.getReader();
+      const dec = new TextDecoder();
+      let tampon = "";
+      for (;;) {
+        const { value, done } = await lecteur.read();
+        if (done) break;
+        tampon += dec.decode(value, { stream: true });
+        const evts = tampon.split("\n\n");
+        tampon = evts.pop() ?? "";
+        for (const brut of evts) {
+          const ligne = brut.replace(/^data: /, "");
+          if (!ligne.trim()) continue;
+          const e = JSON.parse(ligne);
+          if (e.type === "etape") maj((m) => ({ ...m, etapes: [...(m.etapes ?? []), { outil: e.outil, libelle: e.libelle }] }));
+          else if (e.type === "delta") maj((m) => ({ ...m, texte: m.texte + e.texte }));
+          else if (e.type === "reponse") maj((m) => ({ ...m, texte: e.texte, sources: e.sources, controles: e.controles,
+            propositions: e.propositions, documents: e.documents, echange_id: e.echange_id, en_cours: false }));
+        }
+      }
+    } catch {
+      maj((m) => ({ ...m, en_cours: false, texte: t("erreur_reseau"), controles: { mode: "degrade" } }));
+    } finally {
+      maj((m) => ({ ...m, en_cours: false }));
+      setOccupe(false);
+      champ.current?.focus();
+    }
+  }
+
+  async function confirmer(idx: number, p: Proposition, k: number) {
+    try {
+      await api.post(`/api/marches/${refUrl(p.reference)}/evenements`,
+        { type: p.type, date: p.date, detail: p.detail ?? "Enregistré depuis la conversation avec Rafik", confirme: true });
+      setMsgs((ms) => ms.map((m, i) => (i === idx ? { ...m, confirmees: { ...m.confirmees, [k]: "ok" } } : m)));
+      rafraichir();
+    } catch (e: any) {
+      setMsgs((ms) => ms.map((m, i) => (i === idx ? { ...m, confirmees: { ...m.confirmees, [k]: e.message } } : m)));
+    }
+  }
+
+  const exemples = marcheCourant ? EXEMPLES.marche : EXEMPLES.general;
+
+  return (
+    <aside className="flex h-full flex-col bg-panel" aria-label="Rafik">
+      <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <span className="tampon tampon-penche text-steel">رفيق</span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-tight">Rafik</p>
+          <p className="truncate text-[12.5px] text-ink-3">
+            {marcheCourant ? `Dossier ouvert : marché ${marcheCourant}` : "Assistant des marchés publics — il assiste, il ne décide pas"}
+          </p>
+        </div>
+        {msgs.length > 0 && (
+          <button onClick={() => setMsgs([])} className="rounded p-1.5 text-ink-3 hover:text-ink" title={t("nouvelle_conversation")}>
+            <RotateCcw size={16} />
+          </button>
+        )}
+        <button onClick={() => setChatOuvert(false)} className="rounded p-1.5 text-ink-3 hover:text-ink" aria-label={t("fermer")}>
+          <X size={18} />
+        </button>
+      </header>
+
+      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4" aria-live="polite">
+        {msgs.length === 0 && (
+          <div className="space-y-3">
+            <p className="text-[14px] text-ink-2">
+              Posez une question sur une règle, un délai, une commission ou un marché. Chaque réponse cite l'article ou la
+              donnée d'où elle vient ; les calculs sont faits par le moteur, pas par l'IA.
+            </p>
+            <div className="flex flex-col gap-2">
+              {exemples.map((x) => (
+                <button key={x} onClick={() => envoyer(x)} dir="auto"
+                  className="rounded-md border border-line px-3 py-2 text-start text-[13.5px] text-ink-2 hover:border-steel hover:text-ink">
+                  {x}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {msgs.map((m, i) => m.role === "user" ? (
+          <div key={i} className="flex justify-end">
+            <p dir="auto" className="max-w-[88%] rounded-lg bg-ink px-3 py-2 text-[14.5px] text-white">{m.texte}</p>
+          </div>
+        ) : (
+          <div key={i} className="space-y-2">
+            {!!m.etapes?.length && (
+              <ol className="space-y-0.5 text-[12.5px] text-ink-3">
+                {m.etapes.map((e, k) => (
+                  <li key={k} className="flex items-center gap-1.5">
+                    {m.en_cours && k === m.etapes!.length - 1 && !m.texte
+                      ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} className="text-olive" />}
+                    {e.libelle}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {m.en_cours && !m.texte && !m.etapes?.length && (
+              <p className="text-ink-3">Rafik lit la question<span className="point-attente">.</span>
+                <span className="point-attente [animation-delay:.2s]">.</span><span className="point-attente [animation-delay:.4s]">.</span></p>
+            )}
+            {m.texte && <Reponse texte={m.texte} />}
+            {!m.en_cours && m.controles && (
+              <div className="space-y-2 pt-1">
+                <Controles c={m.controles} />
+                {!!m.propositions?.length && m.propositions.map((p, k) => (
+                  <div key={k} className="rounded-md border border-saffron/60 bg-saffron-soft/60 p-3 text-[13.5px]">
+                    <p className="font-medium text-ink">À confirmer : enregistrer « {p.libelle} » le {p.date.split("-").reverse().join("/")}
+                      {" "}pour le marché {p.reference} {p.simule && <Simule />}</p>
+                    {p.detail && <p className="text-ink-2">{p.detail}</p>}
+                    <p className="mt-1 text-[12.5px] text-ink-3">Rien n'est enregistré tant que vous ne confirmez pas. Les échéances seront recalculées.</p>
+                    <div className="mt-2">
+                      {m.confirmees?.[k] === "ok" ? <span className="text-olive">Enregistré. Échéances recalculées.</span>
+                        : m.confirmees?.[k] ? <span className="text-stamp">{m.confirmees[k]}</span>
+                        : <Bouton onClick={() => confirmer(i, p, k)} disabled={role !== "agent_marches"}
+                            title={role !== "agent_marches" ? "Seul un agent des marchés peut enregistrer une étape" : undefined}>
+                            {t("confirmer")}</Bouton>}
+                    </div>
+                  </div>
+                ))}
+                {!!m.documents?.length && m.documents.map((d, k) => (
+                  <a key={k} href={d.url} target="_blank" rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line-2 px-3 py-1.5 text-[13.5px] hover:border-ink">
+                    <FileText size={15} /> Ouvrir le projet de PV ({d.reference}) — projet à valider
+                  </a>
+                ))}
+                {!!m.sources?.length && (
+                  <details className="text-[12.5px] text-ink-2">
+                    <summary className="cursor-pointer text-ink-3">{t("sources")} ({m.sources.length})</summary>
+                    <ul className="mt-1 space-y-0.5 ps-4">
+                      {m.sources.map((s, k) => <li key={k}>{s.reference}{s.simule ? " (SIMULÉ)" : ""}</li>)}
+                    </ul>
+                  </details>
+                )}
+                {m.echange_id && <Signaler id={m.echange_id} />}
+              </div>
+            )}
+          </div>
+        ))}
+        <div ref={bas} />
+      </div>
+
+      <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} className="border-t border-line p-3">
+        <div className="flex items-end gap-2 rounded-lg border border-line-2 bg-panel px-2 py-1.5 focus-within:border-steel">
+          <textarea ref={champ} value={saisie} onChange={(e) => setSaisie(e.target.value)} rows={2} dir="auto"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); envoyer(saisie); } }}
+            placeholder={t("ecrire")} aria-label={t("ecrire")} lang={langue}
+            className="max-h-40 flex-1 resize-none bg-transparent px-1 py-1 text-[14.5px] outline-none placeholder:text-ink-3" />
+          <button type="submit" disabled={occupe || !saisie.trim()} aria-label={t("envoyer")}
+            className="rounded-md bg-ink p-2 text-white hover:bg-steel disabled:opacity-30">
+            {occupe ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className="rtl:-scale-x-100" />}
+          </button>
+        </div>
+      </form>
+    </aside>
+  );
+}
+
+function Signaler({ id }: { id: number }) {
+  const { t } = useApp();
+  const [ouvert, setOuvert] = useState(false);
+  const [texte, setTexte] = useState("");
+  const [fait, setFait] = useState(false);
+  if (fait) return <p className="text-[12px] text-olive">Signalement enregistré dans le journal.</p>;
+  if (!ouvert) return (
+    <button onClick={() => setOuvert(true)} className="inline-flex items-center gap-1 text-[12px] text-ink-3 hover:text-stamp">
+      <Flag size={12} /> {t("signaler")}
+    </button>
+  );
+  return (
+    <form className="flex gap-2" onSubmit={async (e) => {
+      e.preventDefault();
+      await api.post(`/api/echanges/${id}/signalement`, { commentaire: texte || "Réponse signalée comme erronée" });
+      setFait(true);
+    }}>
+      <input value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Qu'est-ce qui est faux ?" autoFocus
+        className="flex-1 rounded border border-line-2 px-2 py-1 text-[13px]" />
+      <Bouton type="submit" ton="contour">Envoyer</Bouton>
+    </form>
+  );
+}

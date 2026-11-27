@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/noto-naskh-arabic/400.css";
+@import "@fontsource/noto-naskh-arabic/600.css";
+@import "@fontsource-variable/source-serif-4";
+
+/* Jetons : papier administratif froid, encre marine, couleurs tirées des arcs du logo AFI.
+   Une catégorie de règle = une couleur, partout (badges, échéances, citations). */
+@theme {
+  --color-paper: #f4f6f5;
+  --color-panel: #ffffff;
+  --color-ink: #18233a;
+  --color-ink-2: #46536b;
+  --color-ink-3: #75809a;
+  --color-line: #dbe2df;
+  --color-line-2: #c6d0cc;
+
+  --color-olive: #3f6b4e;
+  --color-olive-soft: #e5eee7;
+  --color-stamp: #b8322a;
+  --color-stamp-soft: #f8e6e4;
+  --color-saffron: #a8720c;
+  --color-saffron-soft: #fbf0d8;
+  --color-steel: #2e5e8c;
+  --color-steel-soft: #e3ecf5;
+  --color-umber: #84582c;
+  --color-umber-soft: #f2e8dc;
+  --color-violet: #6b4fa0;
+  --color-violet-soft: #eee8f7;
+
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-loi: "Source Serif 4 Variable", "Noto Naskh Arabic", Georgia, serif;
+  --font-naskh: "Noto Naskh Arabic", "IBM Plex Sans Arabic", serif;
+}
+
+html { background: var(--color-paper); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+html[dir="rtl"] body { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif; font-size: 15.5px; }
+
+/* Classes maison dans la couche « components » : les utilitaires Tailwind (bg-*, text-*…) peuvent les surcharger. */
+@layer components {
+  .tnum { font-variant-numeric: tabular-nums; }
+  .ar { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+  .loi { font-family: var(--font-loi); line-height: 1.65; }
+  .loi-ar { font-family: var(--font-naskh); line-height: 1.95; font-size: 1.04em; }
+
+  /* Le tampon : citations et étapes du dossier, comme le cachet d'un service administratif.
+     Double filet (bordure + filet intérieur), angles presque vifs. */
+  .tampon {
+    display: inline-flex; align-items: center; gap: .3rem;
+    border: 1.5px solid currentColor; box-shadow: inset 0 0 0 2px var(--color-panel), inset 0 0 0 2.6px currentColor;
+    border-radius: 3px; padding: .05rem .45rem; font-size: .78rem; font-weight: 600; line-height: 1.5;
+    white-space: nowrap; background-color: var(--color-panel);
+  }
+  .tampon-penche { transform: rotate(-2deg); }
+
+  /* Donnée simulée : hachures violettes, impossible à confondre avec une donnée réelle */
+  .simule-hachures {
+    background-image: repeating-linear-gradient(135deg, var(--color-violet-soft) 0 7px, transparent 7px 14px);
+  }
+}
+
+:focus-visible { outline: 2px solid var(--color-steel); outline-offset: 2px; border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Apparition unique du tampon d'une réponse vérifiée */
+@keyframes tamponner { 0% { transform: scale(1.35) rotate(-6deg); opacity: 0 } 60% { transform: scale(.96) rotate(-2deg); opacity: 1 } 100% { transform: rotate(-2deg) } }
+.tamponner { animation: tamponner .42s cubic-bezier(.2,.8,.3,1) both; }
+
+@keyframes points { 0%, 80%, 100% { opacity: .25 } 40% { opacity: 1 } }
+.point-attente { animation: points 1.2s infinite; }

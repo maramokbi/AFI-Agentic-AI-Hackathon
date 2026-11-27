@@ -265,6 +265,14 @@ def signaler(eid: int, sg: Signalement, rl: str = Depends(role)):
     return {"ok": True}
 
 
+@app.post("/api/demo/reinitialiser")
+def reinitialiser(rl: str = Depends(role)):
+    """Remet règles, notes simulées et étapes saisies dans leur état initial (répétitions de démonstration)."""
+    _exiger(rl, "activer_regle")
+    from .ingest.charger import reinitialiser_demo
+    return reinitialiser_demo()
+
+
 # --------------------------------------------------------------------------- documents
 @app.get("/api/documents/pv_ouverture/{ref}", response_class=HTMLResponse)
 def doc_pv(ref: str):
