@@ -1,0 +1,325 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dalila - Assistante vocale</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 650px;
+            margin: 45px auto;
+            padding: 20px;
+            background: #f5f5f5;
+            color: #222;
+        }
+
+        .container {
+            background: white;
+            padding: 28px;
+            border-radius: 16px;
+            box-shadow: 0 3px 15px #0001;
+        }
+
+        h1 {
+            color: #563b75;
+            margin-top: 0;
+        }
+
+        button {
+            padding: 12px 17px;
+            margin: 8px 4px 8px 0;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        #start { background: #198754; color: white; }
+        #stop { background: #dc3545; color: white; }
+        #send { background: #6f42c1; color: white; }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin: 20px 0;
+            font-weight: bold;
+            line-height: 1.5;
+        }
+
+        .section {
+            margin-top: 22px;
+        }
+
+        .result {
+            padding: 15px;
+            background: #f0f2f5;
+            border-radius: 8px;
+            min-height: 55px;
+            white-space: pre-wrap;
+            line-height: 1.5;
+        }
+
+        .note {
+            color: #777;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        audio {
+            width: 100%;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>🎙️ Dalila</h1>
+    <p>Ton assistante vocale intelligente.</p>
+
+    <button id="start">🎤 Démarrer</button>
+    <button id="stop" disabled>⏹ Arrêter</button>
+    <button id="send" disabled>Envoyer à Dalila</button>
+
+    <p id="status">En attente de ton message...</p>
+
+    <div class="section">
+        <h3>📝 Ta transcription</h3>
+        <div id="result" class="result">
+            Ta transcription apparaîtra ici.
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>💬 Réponse de Dalila</h3>
+        <div id="answer" class="result">
+            Dalila attend ton message.
+        </div>
+        <p class="note">
+            Réponse de test temporaire avant l'intégration de l'agent P3.
+        </p>
+    </div>
+
+    <div class="section">
+        <h3>🔊 Voix de Dalila</h3>
+        <audio id="audioPlayer" controls></audio>
+    </div>
+
+</div>
+
+<script>
+    const startButton = document.getElementById("start");
+    const stopButton = document.getElementById("stop");
+    const sendButton = document.getElementById("send");
+
+    const statusText = document.getElementById("status");
+    const resultText = document.getElementById("result");
+    const answerText = document.getElementById("answer");
+    const audioPlayer = document.getElementById("audioPlayer");
+
+    let recorder = null;
+    let audioChunks = [];
+    let audioBlob = null;
+    let audioExtension = "webm";
+    let audioUrl = null;
+
+    startButton.addEventListener("click", async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: true
+            });
+
+            const supportedTypes = [
+                { type: "audio/webm;codecs=opus", ext: "webm" },
+                { type: "audio/ogg;codecs=opus", ext: "ogg" },
+                { type: "audio/mp4", ext: "mp4" }
+            ];
+
+            const selectedType = supportedTypes.find(
+                item => MediaRecorder.isTypeSupported(item.type)
+            );
+
+            const options = selectedType
+                ? { mimeType: selectedType.type }
+                : {};
+
+            audioExtension = selectedType
+                ? selectedType.ext
+                : "webm";
+
+            recorder = new MediaRecorder(stream, options);
+            audioChunks = [];
+            audioBlob = null;
+
+            recorder.ondataavailable = event => {
+                if (event.data.size > 0) {
+                    audioChunks.push(event.data);
+                }
+            };
+
+            recorder.onstop = () => {
+                audioBlob = new Blob(audioChunks, {
+                    type: recorder.mimeType
+                });
+
+                stream.getTracks().forEach(track => track.stop());
+
+                statusText.textContent =
+                    "Enregistrement terminé. Prêt à envoyer.";
+
+                sendButton.disabled = false;
+            };
+
+            recorder.start();
+
+            startButton.disabled = true;
+            stopButton.disabled = false;
+            sendButton.disabled = true;
+
+            resultText.textContent = "";
+            answerText.textContent = "En attente...";
+            statusText.textContent = "🔴 Enregistrement en cours...";
+
+        } catch (error) {
+            statusText.textContent =
+                "Erreur microphone : " + error.message;
+        }
+    });
+
+    stopButton.addEventListener("click", () => {
+        if (recorder && recorder.state === "recording") {
+            recorder.stop();
+            stopButton.disabled = true;
+            startButton.disabled = false;
+        }
+    });
+
+    sendButton.addEventListener("click", async () => {
+        if (!audioBlob) return;
+
+        const formData = new FormData();
+
+        formData.append(
+            "file",
+            audioBlob,
+            "enregistrement." + audioExtension
+        );
+
+        sendButton.disabled = true;
+        startButton.disabled = true;
+        statusText.textContent = "⏳ Transcription en cours...";
+
+        try {
+            // 1. Transcription avec Faster-Whisper
+            const sttResponse = await fetch("/stt", {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await sttResponse.json();
+
+            if (!sttResponse.ok) {
+                throw new Error(data.detail || "Erreur de transcription");
+            }
+
+            if (!data.text || !data.text.trim()) {
+                throw new Error("Aucune parole détectée.");
+            }
+
+            resultText.textContent = data.text;
+
+            const detectedLanguage = (data.language || "").toLowerCase();
+
+            statusText.textContent =
+                "Langue : " + detectedLanguage +
+                " | Appareil : " + data.device +
+                " | Temps : " + data.total_time_seconds + " s";
+
+            // 2. Choix de la langue de la voix
+            let voiceLanguage;
+            let responseText;
+
+            if (detectedLanguage === "fr") {
+                voiceLanguage = "fr";
+                responseText =
+                    "Bonjour ! J'ai bien reçu ton message. " +
+                    "Je suis Dalila, ton assistante vocale.";
+            } else if (detectedLanguage === "en") {
+                voiceLanguage = "en";
+                responseText =
+                    "Hello! I received your message. " +
+                    "I'm Dalila, your voice assistant.";
+            } else {
+                throw new Error(
+                    "Langue détectée non prise en charge. " +
+                    "Pour ce test, utilise le français ou l'anglais."
+                );
+            }
+
+            // 3. Affichage de la réponse temporaire
+            answerText.textContent = responseText;
+
+            // 4. Génération de la voix avec l'API TTS
+            statusText.textContent =
+                "🔊 Génération de la voix de Dalila...";
+
+            const ttsResponse = await fetch("/tts", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    text: responseText,
+                    language: voiceLanguage
+                })
+            });
+
+            if (!ttsResponse.ok) {
+                let errorMessage = "Erreur de synthèse vocale.";
+
+                try {
+                    const errorData = await ttsResponse.json();
+                    errorMessage = errorData.detail || errorMessage;
+                } catch (_) {}
+
+                throw new Error(errorMessage);
+            }
+
+            // 5. Lecture du fichier audio
+            const audioData = await ttsResponse.blob();
+
+            if (audioUrl) {
+                URL.revokeObjectURL(audioUrl);
+            }
+
+            audioUrl = URL.createObjectURL(audioData);
+            audioPlayer.src = audioUrl;
+
+            await audioPlayer.play();
+
+            statusText.textContent =
+                "✅ Dalila a répondu en " +
+                (voiceLanguage === "fr" ? "français (Estelle)." : "anglais (Eve).");
+
+        } catch (error) {
+            statusText.textContent = "❌ " + error.message;
+
+        } finally {
+            sendButton.disabled = false;
+            startButton.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>

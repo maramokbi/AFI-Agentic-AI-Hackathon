@@ -1,0 +1,7 @@
+# Direct versions observed in the local Pocket TTS environment on 2026-11-27.
+# Transitive dependencies, including PyTorch, are not locked.
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pocket-tts==4.0.1
+soundfile==0.14.0

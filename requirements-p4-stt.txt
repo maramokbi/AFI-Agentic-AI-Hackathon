@@ -1,0 +1,7 @@
+# Direct versions observed in the local P4 environment on 2026-11-27.
+# Transitive dependencies are not locked.
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+requests==2.34.2
+faster-whisper==1.2.1

@@ -1,0 +1,6 @@
+﻿id,language,text_characters,first_call_for_language,status,generation_seconds,audio_seconds,sample_rate,channels,file_bytes,audio_seconds_per_generation_second,error
+fr_greeting,fr,61,True,ok,4.2857,3.76,24000,1,180524,0.8773,
+fr_numbers,fr,77,False,ok,2.9388,4.8,24000,1,230444,1.6333,
+fr_zone,fr,39,False,ok,1.5245,2.24,24000,1,107564,1.4693,
+en_greeting,en,61,True,ok,3.7208,3.92,24000,1,188204,1.0535,
+en_numbers,en,66,False,ok,3.021,5.04,24000,1,241964,1.6683,
