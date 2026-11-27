@@ -28,7 +28,7 @@ import threading
 import unicodedata
 from typing import Any, Optional
 
-from donnees.reglages import connexion_lecture
+from donnees.reglages import config, connexion_lecture
 
 SERVICES_ID_MIN, SERVICES_ID_MAX = 12, 25
 _question: contextvars.ContextVar[dict | None] = contextvars.ContextVar("question_dalila", default=None)
@@ -121,6 +121,21 @@ def _question_repetee(message: str, history: list[dict], lang: str | None, perso
         print(f"contrôle de répétition ignoré : {e}")
 
 
+TYPES_DISTANCE = ("aeroport", "port", "gare", "autoroute", "route")
+_MOTS_COMMODITE = [("aeroport", r"a[eé]roport|airport|matar|مطار|flughafen|havaliman"), ("port", r"\bports?\b|mina|ميناء|hafen|liman"),
+                   ("gare", r"gare|train|ferroviaire|محطة|qitar|bahnhof"), ("autoroute", r"autoroute|highway|طريق سيارة|autobahn"),
+                   ("route", r"route nationale|\brn\b|\bgp\b"), ("electricite", r"[eé]lectricit|kva|كهرباء|ka7raba|strom"),
+                   ("eau", r"\beau\b|water|ماء|wasser"), ("gaz", r"\bgaz\b|\bgas\b|غاز"),
+                   ("telephone", r"t[eé]l[eé]phon|fibre|internet"), ("assainissement", r"assainiss|[eé]gout|onas|تطهير"),
+                   ("gmg", r"\bgmg\b|groupement de maintenance")]
+
+
+def type_commodite(texte: str) -> str | None:
+    """« près d'un port », « matar », « ميناء » → port ; None si ce n'est pas une commodité connue."""
+    t = _simple(texte)
+    return next((ty for ty, motif in _MOTS_COMMODITE if re.search(motif, t)), None)
+
+
 def _zone_p3(z: dict) -> dict:
     """Une ligne de v_zones avec les clés des outils CSV de P3, plus les champs utiles de P2."""
     return {
@@ -155,13 +170,31 @@ def rechercher_zones(gouvernorat: Optional[str] = None, surface_min: Optional[fl
                              AND l.disponible AND l.superficie_m2 >= %s)"""); params.append(surface_min)
     zones = _lignes(f"SELECT * FROM dalila.v_zones z WHERE {' AND '.join(conditions)} "
                     f"ORDER BY z.prix_m2 NULLS LAST, z.nom_fr", tuple(params))
+    proximite = {}
     if commodite is not None:
-        avec = {r["code_zone"] for r in _lignes("SELECT code_zone, libelle_fr AS t FROM dalila.commodites "
-                                                "UNION ALL SELECT code_zone, categorie FROM dalila.services_proximite "
-                                                "UNION ALL SELECT code_zone, nom FROM dalila.services_proximite")
-                if _contient(r["t"], commodite)}
-        zones = [z for z in zones if z["code_zone"] in avec]
+        type_c = type_commodite(commodite)
+        if type_c in TYPES_DISTANCE:   # « près d'un port » : distance réelle au port, la plus proche d'abord
+            rayon = config()["recherche"].get("rayon_km", 30)
+            proximite = {r["code_zone"]: r for r in _lignes(
+                "SELECT code_zone, lieu, distance_km FROM dalila.v_commodites WHERE type = %s AND distance_km <= %s",
+                (type_c, rayon))}
+            zones = sorted((z for z in zones if z["code_zone"] in proximite),
+                           key=lambda z: (proximite[z["code_zone"]]["distance_km"], z["prix_m2"] is None, z["prix_m2"] or 0))
+        elif type_c:                   # équipement : la zone l'a-t-elle ?
+            avec = {r["code_zone"] for r in _lignes(
+                "SELECT code_zone FROM dalila.v_commodites WHERE type = %s AND valeur IS NOT NULL "
+                "AND valeur NOT IN ('non précisé', 'non actif', 'non constitué', 'zone non assainie')", (type_c,))}
+            zones = [z for z in zones if z["code_zone"] in avec]
+        else:                          # banque, hôpital, hôtel… : services de proximité
+            avec = {r["code_zone"] for r in _lignes("SELECT code_zone, categorie AS t FROM dalila.services_proximite "
+                                                    "UNION ALL SELECT code_zone, nom FROM dalila.services_proximite")
+                    if _contient(r["t"], commodite)}
+            zones = [z for z in zones if z["code_zone"] in avec]
     resultat = {"ok": True, "nombre": min(len(zones), 5), "zones": [_zone_p3(z) for z in zones[:5]]}
+    for z in resultat["zones"]:
+        if z["code_zone"] in proximite:
+            p = proximite[z["code_zone"]]
+            z["proximite"] = {"commodite": commodite, "lieu": p["lieu"], "distance_km": p["distance_km"]}
     if not zones:
         # la donnée existe mais rien ne répond : besoin à remonter à l'AFI, et une piste pour le visiteur
         sujet = ("lot disponible ≥ " + f"{surface_min:g} m²" if surface_min else "zone")             + (f" à {g['nom_fr']}" if g else "") + (f", prix ≤ {prix_max:g} DT/m²" if prix_max else "")             + (f", près de : {commodite}" if commodite else "") + (", développement régional" if dev_regional else "")
@@ -211,8 +244,14 @@ def details_zone(zone_id: int) -> dict[str, Any]:
     zone = _lignes("SELECT * FROM dalila.v_zones WHERE code_zone = %s", (int(zone_id),))
     if not zone:
         return {"ok": False, "erreur": f"Zone inconnue : {zone_id}"}
-    commodites = _lignes("""SELECT libelle_fr AS zc_libelle_francais, distance AS zc_distance, unite AS zc_unite
-                            FROM dalila.commodites WHERE code_zone = %s ORDER BY distance NULLS LAST""", (int(zone_id),))
+    # mêmes clés que les CSV de P3 (zc_*), mais lisibles : « Port (La Goulette) : 140 km », « Électricité : 100 kVA/ha »
+    commodites = _lignes("""SELECT CASE WHEN lieu IS NOT NULL THEN libelle || ' (' || lieu || ')' ELSE libelle END
+                                   AS zc_libelle_francais,
+                                   coalesce(distance_km::text, '') AS zc_distance,
+                                   CASE WHEN distance_km IS NOT NULL THEN 'km' ELSE coalesce(valeur, '') END AS zc_unite,
+                                   type, lieu, distance_km, valeur
+                            FROM dalila.v_commodites WHERE code_zone = %s
+                            ORDER BY distance_km IS NULL, distance_km, libelle""", (int(zone_id),))
     services = _lignes("""SELECT categorie, nom, distance_km FROM dalila.services_proximite
                           WHERE code_zone = %s ORDER BY distance_km NULLS LAST LIMIT 15""", (int(zone_id),))
     nb_regles = _lignes("SELECT count(*) AS n FROM dalila.regles_zone WHERE code_zone = %s", (int(zone_id),))[0]["n"]

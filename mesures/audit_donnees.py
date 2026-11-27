@@ -102,11 +102,14 @@ def main(hors_ligne: bool) -> None:
                  f"{len(docs)} documents" + (f", incomplets : {incomplets[:3]}" if incomplets else ""))
         n = un(cur, "SELECT count(*) FROM dalila.pages WHERE coalesce(texte_corrige, texte_ocr, '') = '' AND statut <> 'a_verifier'")
         controle("aucune page « faite » sans texte", n == 0, f"{n}")
-        absents = [f.name for f in []]
         cur.execute("SELECT fichier FROM dalila.documents WHERE statut NOT IN ('fichier_absent')")
         from donnees.reglages import chemin
-        absents = [f for (f,) in cur.fetchall() if not (chemin("pdf") / f).exists()]
-        controle("chaque document lu a son PDF sur ce PC", not absents, f"{len(absents)} manquant(s)")
+        fichiers = [f for (f,) in cur.fetchall()]
+        if chemin("pdf").exists() and any(chemin("pdf").rglob("*.pdf")):
+            absents = [f for f in fichiers if not (chemin("pdf") / f).exists()]
+            controle("chaque document lu a son PDF sur ce PC", not absents, f"{len(absents)} manquant(s)")
+        else:   # dépôt cloné sans les PDF (GitHub, coéquipier) : python -m donnees.sources_pdf telecharger
+            controle("PDF sur ce poste (non testé : aucun PDF ici)", True)
 
         # 5. Passages
         controle("aucun passage sans vecteur", un(cur, "SELECT count(*) FROM dalila.chunks WHERE embedding IS NULL") == 0)
@@ -162,6 +165,8 @@ def main(hors_ligne: bool) -> None:
     sortie = Path(__file__).with_name("audit_donnees.md")
     sortie.write_text("\n".join(lignes) + "\n", encoding="utf8")
     print(f"\n{ok}/{len(resultats)} OK -> {sortie}")
+    if ok < len(resultats):
+        sys.exit(1)          # pour que le contrôle GitHub échoue
 
 
 if __name__ == "__main__":

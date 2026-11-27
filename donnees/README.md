@@ -139,6 +139,57 @@ SELECT numero, superficie_m2 FROM dalila.v_lots
 WHERE code_zone = 931500 AND disponible AND superficie_m2 >= 2000 ORDER BY superficie_m2;
 ```
 
+### Outils prêts pour l'agent : `donnees/outils_agent.py`
+
+Les 5 outils de P3 (`rechercher_zones`, `lister_lots`, `details_zone`, `service_afi`, `contact_afi`)
+avec **les mêmes noms, paramètres et clés de résultat** que `agent/outils.py` (les gabarits de P3 marchent
+sans changement), mais lus dans la base, avec les règles de P2 déjà appliquées (disponibilité = étape 1,
+zones visibles seulement, aucun promoteur). Deux outils de plus : `rechercher_documents` (avec verdict)
+et `regles_zone`. Leur description pour Ollama : `OUTILS_OLLAMA`. Branchement : voir `FUSION.md`.
+
+| Situation | Ce que renvoie l'outil |
+|---|---|
+| « lot de 3 000 m² près d'un port, le moins cher » | `rechercher_zones(surface_min=3000, commodite="port")` : zones à moins de 30 km d'un port (`rayon_km`), triées par distance puis prix, avec `proximite` |
+| aucune zone ne répond | `nombre: 0`, `plus_grand_lot_disponible` (piste pour le visiteur), `statut_inconnu` (lots « à confirmer ») |
+| question de texte sans source sûre | `verdict: "hors_sujet"` ou `"incertain"` et une `consigne` pour l'agent |
+| règles d'une zone sans cahier des charges | `document_manquant: true` |
+
+Commodités : `com_id` d'afi.sql donne leur type (vue `dalila.v_commodites`) : aéroport, port, gare,
+autoroute, route nationale en **km** ; électricité (kVA/ha), eau (m³/jour/ha), gaz (bar), téléphone
+(paires) ; état du GMG et de l'assainissement.
+
+### Quand Dalila ne sait pas : `donnees/signalements.py` et l'admin « Questions à traiter »
+
+Les outils signalent eux-mêmes ce qu'ils ne trouvent pas, avec la question du visiteur
+(anonymisée : noms, téléphones, CIN, RNE et e-mails retirés) si P3 entoure sa réponse de
+`outils_agent.contexte_question(message, question_fr, lang, session, history)`.
+
+| Type | Quand | Ce que fait l'agent de l'AFI |
+|---|---|---|
+| `information_absente` | question sur l'AFI sans passage assez proche | ajoute une connaissance ou un synonyme |
+| `document_manquant` | règles d'une zone dont on n'a pas le PDF | ajoute le cahier des charges |
+| `demande_non_satisfaite` | la donnée existe mais la réponse est « aucun » | rien à corriger : besoin à remonter à l'AFI |
+| `incompris` | « ma fhemtch », question reposée presque à l'identique | réponse plus claire, synonyme |
+| `avis_negatif` | avis « pas utile » (à appeler par P3 / P4) | relit la réponse |
+| `hors_perimetre` | maths, météo, football… | rien : compté à part, jamais en alerte |
+
+Les questions proches (même type, même zone, similarité ≥ 0,80) forment un **groupe**. Un groupe passe en
+**alerte** quand 2 visiteurs distincts l'ont posé (`signalements.seuil_personnes`). Dans l'admin :
+carte « Questions à traiter » au Pilotage, puis pour chaque groupe : ajouter une connaissance
+(réindexée seule), ajouter un synonyme, ouvrir la page du PDF à corriger, **rejouer les questions**,
+marquer résolu (les questions deviennent des tests de non-régression, `dalila.tests_regression`).
+Option : `signalements.webhook` (URL Teams, Discord ou Slack) prévenue à chaque alerte.
+
+Le verdict vient de la similarité du meilleur passage : mesuré sur la base, les questions AFI sont
+au-dessus de 0,566 et les questions hors sujet en dessous de 0,532 ; seuils `seuil_pertinent: 0.57`,
+`seuil_hors_sujet: 0.50`, à régler avec les questions de P1 et du jury.
+
+### Vitesse
+
+`donnees.recherche.prechauffer()` au démarrage de l'API charge le modèle et ouvre la connexion :
+sans lui, la 1re question attend environ 80 s ; ensuite une recherche prend 0,2 s (connexion réutilisée,
+`connexion_lecture()`). Le reranker reste en mode `auto` (GPU seulement).
+
 ### Brancher les autres couches
 
 **P1 (langue)** → P2 : P1 transforme le message (darija, arabizi, arabe, anglais…) en `question_fr`,

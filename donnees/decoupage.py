@@ -304,9 +304,11 @@ def fiche_zone(z: dict, commodites: list[tuple], services: list[tuple]) -> str:
         lignes.append(f"Type : {z['type']}.")
     if z["superficie_totale_m2"]:
         lignes.append(f"Superficie totale : {z['superficie_totale_m2']} m².")
-    for lib, dist, unite in commodites:
-        if lib:
-            lignes.append(f"Proche de {lib}" + (f" ({dist} {unite or ''})." if dist else "."))
+    for lib, lieu, dist, valeur in commodites:   # vue v_commodites : distance, capacité ou état
+        if dist is not None:
+            lignes.append(f"{lib} : {lieu or '?'}, à {dist} km.")
+        elif valeur:
+            lignes.append(f"{lib} : {valeur}.")
     for cat, nom, dist in services:
         lignes.append(f"{cat} : {nom or ''} à {dist} km.")
     return "\n".join(lignes)
@@ -319,8 +321,8 @@ def decouper_zones(cur) -> int:
     zones = [dict(zip(noms, l)) for l in cur.fetchall()]
     n = 0
     for z in zones:
-        cur.execute("SELECT libelle_fr, distance, unite FROM dalila.commodites WHERE code_zone = %s "
-                    "ORDER BY distance NULLS LAST LIMIT 8", (z["code_zone"],))
+        cur.execute("SELECT libelle, lieu, distance_km, valeur FROM dalila.v_commodites WHERE code_zone = %s "
+                    "ORDER BY distance_km IS NULL, distance_km, libelle", (z["code_zone"],))
         com = cur.fetchall()
         cur.execute("SELECT categorie, nom, distance_km FROM dalila.services_proximite WHERE code_zone = %s "
                     "AND distance_km IS NOT NULL ORDER BY distance_km LIMIT 6", (z["code_zone"],))

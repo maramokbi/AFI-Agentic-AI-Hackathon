@@ -45,6 +45,7 @@ recherche:
   reranker_candidats: 20        # passages relus par le reranker
   reranker_longueur: 512        # tokens par paire question + passage
   bonus_zone: 0.1               # ajouté à la note d'un passage de la zone demandée
+  rayon_km: 30                  # « près d'un port » : distance maximale retenue
   seuil_pertinent: 0.57         # similarité du meilleur passage : au-dessus, Dalila répond en citant
   seuil_hors_sujet: 0.50        # en dessous : « je ne sais pas » + contact AFI (mesuré : AFI ≥ 0,566, hors sujet ≤ 0,532)
 

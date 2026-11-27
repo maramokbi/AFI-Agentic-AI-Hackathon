@@ -316,3 +316,21 @@ def test_questions_resolues_ne_regressent_pas():
     for qfr, q, zone, attendu in cas:
         ids = {r["id"] for r in rechercher_documents(qfr, q, zone)}
         assert ids & set(attendu.get("chunk_ids", [])) or not attendu.get("chunk_ids"), qfr
+
+
+def test_type_de_commodite():
+    from donnees.outils_agent import type_commodite
+    assert type_commodite("près d'un port") == "port" and type_commodite("ميناء") == "port"
+    assert type_commodite("matar") == "aeroport" and type_commodite("électricité") == "electricite"
+    assert type_commodite("ma fhemtch") is None and type_commodite("banque") is None
+
+
+@base
+def test_lot_pres_d_un_port_le_moins_cher(monkeypatch):
+    # exemple BF10 du cahier des charges : « Lot de 3000 m² près d'un port, moins cher possible »
+    from donnees import outils_agent as o
+    monkeypatch.setattr(o, "_signaler", lambda *a, **k: None)
+    r = o.rechercher_zones(surface_min=3000, commodite="port")
+    assert r["nombre"] >= 1 and all(z["proximite"]["distance_km"] <= 30 for z in r["zones"])
+    d = o.details_zone(931803)
+    assert ("Port (La Goulette)", "140", "km") in [(c["zc_libelle_francais"], c["zc_distance"], c["zc_unite"]) for c in d["commodites"]]

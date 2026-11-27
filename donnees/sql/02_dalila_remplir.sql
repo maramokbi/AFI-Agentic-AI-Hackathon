@@ -77,13 +77,17 @@ FROM (VALUES ('lot_etape', 0, 'non précisé', NULL::boolean),
 WHERE c.champ = v.champ AND c.code = v.code AND c.libelle_fr IS NULL;
 
 -- Commodités (ports, aéroports, autoroutes… et leur distance)
-INSERT INTO dalila.commodites AS d (id, code_zone, libelle_fr, libelle_ar, distance, unite, valeur)
+INSERT INTO dalila.commodites AS d (id, code_zone, libelle_fr, libelle_ar, distance, unite, valeur, type)
 SELECT c.id, c.code_zone, nullif(trim(c.zc_libelle_francais), ''), nullif(trim(c.zc_libelle_arabe), ''),
-       c.zc_distance, nullif(trim(c.zc_unite), ''), nullif(trim(c.value), '')
+       c.zc_distance, nullif(trim(c.zc_unite), ''), nullif(trim(c.value), ''),
+       -- com_id d'afi.sql ; les deux lignes de test (unité « 50 », « 767 ») restent sans type
+       CASE WHEN c.com_id = 6 AND c.zc_unite <> 'Kva/Hec' OR c.com_id = 7 AND c.zc_unite <> 'm3/j/hec' THEN NULL
+            ELSE (ARRAY['aeroport', 'port', 'gare', 'autoroute', 'route', 'electricite', 'eau', 'gaz', NULL,
+                        'gmg', 'telephone', 'assainissement'])[c.com_id] END
 FROM afi.zone_commodites c
 ON CONFLICT (id) DO UPDATE SET code_zone = excluded.code_zone, libelle_fr = excluded.libelle_fr,
     libelle_ar = excluded.libelle_ar, distance = excluded.distance, unite = excluded.unite,
-    valeur = excluded.valeur
+    valeur = excluded.valeur, type = excluded.type
 WHERE NOT d.verrouille;
 
 -- Services de proximité (OpenStreetMap)
@@ -117,4 +121,7 @@ SELECT zd.zone_id, zd.type,
        zd.type || '/' || regexp_replace(zd.fichier, '^.*/', ''),
        zd.nom_original, zd.fichier
 FROM afi.zone_documents zd
-ON CONFLICT (fichier) DO UPDATE SET code_zone = excluded.code_zone, url_publique = excluded.url_publique;
+-- une adresse publique déjà trouvée (www.afi.nat.tn, donnees/sources_pdf.py) n'est pas écrasée par le chemin interne
+ON CONFLICT (fichier) DO UPDATE SET code_zone = excluded.code_zone,
+    url_publique = CASE WHEN dalila.documents.url_publique LIKE 'https://%' THEN dalila.documents.url_publique
+                        ELSE excluded.url_publique END;

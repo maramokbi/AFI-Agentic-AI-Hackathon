@@ -79,6 +79,9 @@ CREATE TABLE IF NOT EXISTS dalila.commodites (
     verrouille  boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS commodites_zone ON dalila.commodites (code_zone);
+-- type de commodité (com_id d'afi.sql) : aeroport, port, gare, autoroute, route (distances en km),
+-- electricite, eau, gaz, telephone (capacités), gmg, assainissement (états). NULL = ligne de test à ignorer.
+ALTER TABLE dalila.commodites ADD COLUMN IF NOT EXISTS type text;
 
 CREATE TABLE IF NOT EXISTS dalila.services_proximite (
     id           bigint PRIMARY KEY,
@@ -283,6 +286,23 @@ FROM dalila.lots l
 LEFT JOIN dalila.zones z ON z.code_zone = l.code_zone
 LEFT JOIN dalila.codes ce ON ce.champ = 'lot_etat' AND ce.code = l.etat_code
 LEFT JOIN dalila.codes cp ON cp.champ = 'lot_etape' AND cp.code = l.etape_code;
+
+-- Commodités lisibles : une distance (km), une capacité (kVA/ha, m³/j/ha, bar, paires) ou un état.
+CREATE OR REPLACE VIEW dalila.v_commodites AS
+SELECT c.id, c.code_zone, c.type,
+       CASE c.type WHEN 'aeroport' THEN 'Aéroport' WHEN 'port' THEN 'Port' WHEN 'gare' THEN 'Gare'
+            WHEN 'autoroute' THEN 'Autoroute' WHEN 'route' THEN 'Route nationale' WHEN 'electricite' THEN 'Électricité'
+            WHEN 'eau' THEN 'Eau potable' WHEN 'gaz' THEN 'Gaz naturel' WHEN 'telephone' THEN 'Téléphone'
+            WHEN 'gmg' THEN 'Groupement de maintenance et de gestion (GMG)' WHEN 'assainissement' THEN 'Assainissement' END AS libelle,
+       CASE WHEN c.type IN ('aeroport', 'port', 'gare', 'autoroute', 'route') THEN c.libelle_fr END AS lieu,
+       CASE WHEN c.type IN ('aeroport', 'port', 'gare', 'autoroute', 'route') THEN trim_scale(c.distance) END AS distance_km,
+       CASE WHEN c.type = 'electricite' THEN trim_scale(nullif(c.distance, 0))::text || ' kVA/ha'
+            WHEN c.type = 'eau' THEN trim_scale(nullif(c.distance, 0))::text || ' m³/jour/ha'
+            WHEN c.type = 'gaz' THEN CASE WHEN c.distance > 0 THEN trim_scale(c.distance)::text || ' bar' ELSE 'non précisé' END
+            WHEN c.type = 'telephone' THEN trim_scale(nullif(c.distance, 0))::text || ' paires'
+            WHEN c.type IN ('gmg', 'assainissement') THEN lower(c.valeur) END AS valeur
+FROM dalila.commodites c
+WHERE c.type IS NOT NULL;
 
 CREATE OR REPLACE VIEW dalila.v_zones AS
 SELECT z.code_zone, z.nom_fr, z.nom_ar, g.nom_fr AS gouvernorat, z.gouv_id,

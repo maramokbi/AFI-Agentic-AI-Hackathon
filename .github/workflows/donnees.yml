@@ -1,0 +1,63 @@
+# Tests de la couche données (P2) à chaque push : base partagée importée dans un vrai PostgreSQL + pgvector.
+# Une fusion qui casse la base, la recherche, les outils de l'agent ou l'admin fait échouer ce contrôle.
+name: Données (P2)
+
+on:
+  push:
+    branches: [p2, integration, main]
+  pull_request:
+    branches: [integration, main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: dalila
+          POSTGRES_USER: dalila
+          POSTGRES_PASSWORD: dalila
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dalila -d dalila" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: dalila
+      DB_USER: dalila
+      DB_PASSWORD: dalila
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Importer la base partagée (donnees/base/dalila_base.dump)
+        run: |
+          docker cp donnees/base/dalila_base.dump ${{ job.services.postgres.id }}:/tmp/dalila_base.dump
+          docker exec ${{ job.services.postgres.id }} psql -U dalila -d dalila -c "CREATE EXTENSION IF NOT EXISTS vector"
+          docker exec ${{ job.services.postgres.id }} pg_restore -U dalila -d dalila --no-owner /tmp/dalila_base.dump
+          docker exec ${{ job.services.postgres.id }} psql -U dalila -d dalila -tAc "SELECT count(*) FROM dalila.chunks WHERE embedding IS NOT NULL"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: donnees/requirements.txt
+
+      - name: Dépendances (PyTorch CPU, plus léger)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r donnees/requirements.txt
+
+      - name: Modèle bge-m3 en cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-bge-m3-v1
+
+      - name: Tests P2
+        run: python -m pytest tests/test_donnees.py -q
+
+      - name: Audit des données (hors ligne)
+        run: python mesures/audit_donnees.py --hors-ligne
