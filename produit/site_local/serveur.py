@@ -1,0 +1,87 @@
+"""Site local : la copie de carte.afi.nat.tn, branchée sur notre Dalila.
+
+- sert la copie du site (produit/site_local/site/) ;
+- reçoit POST /chatbot, l'appel de la page d'origine, et le transmet à notre agent ;
+- pour les données publiques de la carte absentes de la copie (zones, lots, photos),
+  lit le site officiel en lecture seule et garde le résultat dans cache/.
+  Rien n'est jamais envoyé au site officiel : ni question, ni compte, ni formulaire.
+
+Lancement (depuis Documents\\dalila, environnement activé) :
+    uvicorn produit.site_local.serveur:app --port 8000
+Puis ouvrir http://localhost:8000/#assistant
+"""
+
+import mimetypes
+import urllib.request
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+from agent.api import Demande, app, chatbot
+
+ICI = Path(__file__).resolve().parent
+SITE_LOCAL = ICI / "site"
+CACHE = ICI / "cache"
+SITE_OFFICIEL = "https://carte.afi.nat.tn"
+LANGUES = {"tn", "fr", "en", "ar", "dz", "ly", "de", "tr"}
+
+
+@app.post("/chatbot")
+async def chatbot_du_site(requete: Request) -> JSONResponse:
+    """Adaptateur : format de la page d'origine → notre API → format de la page d'origine."""
+    corps = await requete.json()
+    try:
+        demande = Demande(
+            message=str(corps.get("message", ""))[:500],
+            history=[h for h in (corps.get("history") or []) if h.get("role") and h.get("content")][-20:],
+            lang=corps.get("lang") if corps.get("lang") in LANGUES else "fr",
+            contexte=corps.get("contexte") or {},
+        )
+        # chatbot() appelle Ollama : on le lance hors de la boucle pour ne pas bloquer le serveur.
+        from starlette.concurrency import run_in_threadpool
+        reponse = await run_in_threadpool(chatbot, demande)
+    except Exception as erreur:
+        return JSONResponse({"success": False, "message": f"Erreur locale : {erreur}"})
+    return JSONResponse({
+        "success": True, "message": reponse.message,
+        "log_id": reponse.log_id, "action": reponse.action,
+    })
+
+
+def _dans(dossier: Path, chemin: str) -> Path | None:
+    """Chemin sûr à l'intérieur d'un dossier (refuse « .. »)."""
+    cible = (dossier / chemin).resolve()
+    return cible if dossier.resolve() in cible.parents else None
+
+
+@app.get("/{chemin:path}")
+def fichier_ou_lecture_du_site(chemin: str, requete: Request) -> Response:
+    if chemin in ("", "index.html"):
+        return FileResponse(SITE_LOCAL / "index.html", media_type="text/html; charset=utf-8")
+
+    local = _dans(SITE_LOCAL, chemin)
+    if local and local.is_file():
+        return FileResponse(local)
+
+    # Donnée publique absente de la copie : lecture seule sur le site officiel, puis cache.
+    question = requete.url.query
+    cle = chemin + ("__" + "".join(c if c.isalnum() else "_" for c in question) if question else "")
+    en_cache = _dans(CACHE, cle)
+    if en_cache is None:
+        return Response(status_code=404)
+    type_cache = en_cache.with_name(en_cache.name + ".type")
+    if not en_cache.is_file():
+        url = f"{SITE_OFFICIEL}/{chemin}" + (f"?{question}" if question else "")
+        try:
+            appel = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (copie locale)", "Accept": "*/*"})
+            with urllib.request.urlopen(appel, timeout=30) as r:
+                contenu, genre = r.read(), r.headers.get_content_type()
+        except Exception:
+            return Response(status_code=404)
+        en_cache.parent.mkdir(parents=True, exist_ok=True)
+        en_cache.write_bytes(contenu)
+        type_cache.write_text(genre, encoding="utf-8")
+    genre = type_cache.read_text(encoding="utf-8") if type_cache.is_file() else (
+        mimetypes.guess_type(chemin)[0] or "application/octet-stream")
+    return Response(en_cache.read_bytes(), media_type=genre)
