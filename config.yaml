@@ -3,6 +3,10 @@
 modele:
   nom: qwen2.5:7b
   url: http://localhost:11434
+  # Mêmes réglages pour tous les appels (normaliser, agent, rediger) : le modèle n'est jamais rechargé.
+  # Démo : keep_alive: -1 (ou OLLAMA_KEEP_ALIVE=-1) le garde en mémoire tant qu'Ollama tourne.
+  keep_alive: 30m
+  num_ctx: 4096                 # consignes et outils tiennent largement ; moins de calcul par appel
 
 base:
   # PostgreSQL + pgvector (docker compose up -d).
@@ -62,6 +66,9 @@ redaction:
   # arabizi selon la question. Candidats du cahier des charges : ESPRIT-Derja-Qwen3-8B-v2,
   # Labess-7b-chat. Vide = aucun : arabe standard si la question est en lettres arabes,
   # français si elle est en arabizi (le tunisien de qwen2.5:7b est illisible).
+  # Avec un modèle de dialecte, garder les deux en mémoire si la RAM le permet
+  # (OLLAMA_MAX_LOADED_MODELS=2), sinon chaque réponse en dialecte recharge un modèle.
+  # Le français ne passe jamais par un modèle.
   modele_dialecte:
 
 agent:

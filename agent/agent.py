@@ -36,11 +36,24 @@ except ImportError:                               # couche données de P2 non in
     SUR_BASE = False
 
 RACINE = Path(__file__).resolve().parent.parent
-TOURS_MAX = 5
+
+
+def reglages_modele() -> dict:
+    """Section « modele » de config.yaml : mêmes keep_alive et num_ctx pour tous les appels
+    (normaliser, agent, rediger), pour ne jamais recharger le modèle entre deux appels."""
+    try:
+        with open(RACINE / "config.yaml", encoding="utf-8") as f:
+            return (yaml.safe_load(f) or {}).get("modele") or {}
+    except Exception:
+        return {}
+
+
+TOURS_MAX = 3               # au-delà, la réponse dépasse 35 s sur un PC sans carte graphique
 DELAI_OLLAMA_S = 30
 # Réponses courtes et stables : Qwen n'écrit qu'une ou deux phrases, les listes sont du code.
-OPTIONS = {"temperature": 0, "num_predict": 120}
-GARDER_EN_MEMOIRE = "30m"   # évite de recharger le modèle à chaque question
+# num_ctx réduit : les consignes et les outils tiennent largement dans 4096 jetons.
+OPTIONS = {"temperature": 0, "num_predict": 120, "num_ctx": reglages_modele().get("num_ctx", 4096)}
+GARDER_EN_MEMOIRE = reglages_modele().get("keep_alive", "30m")   # évite de recharger le modèle
 LOTS_AFFICHES = 10          # une zone réelle peut avoir des dizaines de lots
 REGLES_AFFICHEES = 6        # une zone peut avoir des dizaines de règles
 
@@ -91,10 +104,8 @@ OUTILS = [
     ),
     _outil(
         "service_afi",
-        "À utiliser dès que le visiteur parle d'un papier, d'un document, d'une attestation, "
-        "d'une banque, d'un prêt, d'une hypothèque, d'une mainlevée, d'une enchère, d'un contrat, "
-        "d'une copie ou d'une démarche. Donne la fiche du service de l'AFI : conditions, pièces, "
-        "frais, démarche. Si le service n'est pas clair, propose les choix.",
+        "Fiche d'un service de l'AFI (attestation, hypothèque pour un prêt, mainlevée, enchère, "
+        "contrat, copie conforme) : conditions, pièces, frais, démarche.",
         {"nom": {"type": "string", "description": "Les mots du visiteur ou le nom du service, ex. mainlevée, prêt bancaire"}},
         ["nom"],
     ),

@@ -120,7 +120,8 @@ def _traduire(texte_masque: str, lang: str, ecriture: str) -> str | None:
         reponse = ollama.Client(host=cfg.get("url", "http://localhost:11434"), timeout=DELAI_S).chat(
             model=modele,
             messages=[{"role": "system", "content": consigne}, {"role": "user", "content": texte_masque}],
-            options={"temperature": 0, "num_predict": 400},
+            options={"temperature": 0, "num_predict": 400, "num_ctx": cfg.get("num_ctx", 4096)},
+            keep_alive=cfg.get("keep_alive", "30m"),   # le même que l'agent : pas de rechargement
         )
         return (reponse["message"]["content"] or "").strip() or None
     except Exception:

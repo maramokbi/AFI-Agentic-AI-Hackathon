@@ -320,7 +320,8 @@ def _appeler_llm(system, user, max_tokens=120):
             model=cfg.get("nom", "qwen2.5:7b"),
             messages=[{"role": "system", "content": system},
                       {"role": "user", "content": user}],
-            options={"temperature": 0, "num_predict": max_tokens})
+            options={"temperature": 0, "num_predict": max_tokens, "num_ctx": cfg.get("num_ctx", 4096)},
+            keep_alive=cfg.get("keep_alive", "30m"))   # le même que l'agent : pas de rechargement
         return r["message"]["content"].strip()
     except Exception:
         return None
