@@ -1,4 +1,4 @@
-# Fin de P2 après l'OCR : découpage, règles, traduction, vecteurs bge-m3, contrôles, tests.
+﻿# Fin de P2 après l'OCR : découpage, règles, traduction, vecteurs bge-m3, contrôles, tests.
 #   powershell -ExecutionPolicy Bypass -File donnees\finir_index.ps1
 $ErrorActionPreference = "Continue"
 Set-Location (Resolve-Path "$PSScriptRoot\..")

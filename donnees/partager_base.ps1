@@ -1,4 +1,4 @@
-# Partager la base Dalila (schéma dalila : zones, lots, pages OCR, passages + vecteurs, règles)
+﻿# Partager la base Dalila (schéma dalila : zones, lots, pages OCR, passages + vecteurs, règles)
 # sans refaire l'OCR ni les vecteurs. Le schéma dalila ne contient aucun nom de promoteur.
 #
 #   Sur le PC qui a la base :   powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 exporter
