@@ -402,3 +402,40 @@ def test_pas_de_second_appel_apres_un_outil_reussi(monkeypatch):
     faux = brancher(monkeypatch, outil("rechercher_zones", gouvernorat="Sfax"), texte("Voici les zones."))
     r = agent.repondre("Qu'avez-vous de moins cher dans le sud ?")
     assert len(faux.appels) == 1 and "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"]
+
+
+# --- Résolveur de lieux dans l'agent (corrections du 28/11) ------------------------------
+
+def _avec_outil_p2(monkeypatch, nom, fonction):
+    """Branche un outil de P2 (regles_zone, rechercher_documents), décrit comme dans donnees.outils_agent."""
+    from donnees.outils_agent import OUTILS_OLLAMA
+
+    monkeypatch.setitem(agent.FONCTIONS, nom, fonction)
+    if not any(o["function"]["name"] == nom for o in agent.OUTILS):
+        monkeypatch.setattr(agent, "OUTILS", agent.OUTILS + [o for o in OUTILS_OLLAMA if o["function"]["name"] == nom])
+
+
+def test_zone_mal_ecrite_reconnue():
+    assert agent.trouver_zone("El Kreb") == 931803
+    assert agent.zones_citees("hauteur maximale à El Kreb") == [931803]
+    assert agent.zones_citees("des zones à Sfax") == []          # un gouvernorat n'est pas une zone
+
+
+def test_regles_d_une_zone_mal_ecrite(monkeypatch):
+    recu = []
+    _avec_outil_p2(monkeypatch, "regles_zone", lambda code_zone, regles=None: recu.append(code_zone) or
+                   {"ok": True, "regles": [{"valeur": "Hauteur maximale 12 m", "extrait": "", "page": 39,
+                                            "url_page": "u#page=39"}]})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre("hauteur maximale à El Kreb")
+    assert recu == [931803] and "[[PDF:u#page=39:page 39]]" in r["message"]
+
+
+def test_la_zone_citee_est_donnee_a_la_recherche_documents(monkeypatch):
+    recu = {}
+    _avec_outil_p2(monkeypatch, "rechercher_documents",
+                   lambda question_fr, question_originale=None, code_zone=None:
+                   recu.update(q=question_fr, o=question_originale, z=code_zone) or {"ok": True, "verdict": "hors_sujet", "passages": []})
+    brancher(monkeypatch, outil("rechercher_documents", question_fr="Quelle hauteur maximale à El Krib ?"), texte("."))
+    agent.repondre("Quelle hauteur maximale à El Krib ?", question_originale="9addech l'hauteur fi el kreb")
+    assert recu == {"q": "Quelle hauteur maximale à El Krib ?", "o": "9addech l'hauteur fi el kreb", "z": 931803}

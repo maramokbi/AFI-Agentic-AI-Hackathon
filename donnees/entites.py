@@ -163,9 +163,15 @@ def _index_base() -> tuple[dict, ...]:
     return tuple(_index(_zones_de_la_base()))
 
 
+@lru_cache(maxsize=8)
+def _index_donne(zones: tuple) -> tuple[dict, ...]:
+    return tuple(_index(zones))
+
+
 def vider_cache() -> None:
     """À appeler après une modification des zones dans la base."""
     _index_base.cache_clear()
+    _index_donne.cache_clear()
 
 
 # ------------------------------------------------------------------- correspondance
@@ -196,7 +202,7 @@ def resoudre_lieux(texte: str, zones: Optional[Iterable[tuple]] = None,
     Chaque lieu : type, code_zone, gouvernorat, nom, forme_lue, score, et debut/fin dans le texte.
     """
     texte = str(texte or "")
-    entrees = _index(zones) if zones is not None else list(_index_base())
+    entrees = _index_donne(tuple(tuple(z) for z in zones)) if zones is not None else _index_base()
     mots = [(m.start(), m.end(), plat(m.group())) for m in _MOT.finditer(texte)]
     mots = [(d, f, p) for d, f, p in mots if p]
     candidats = []

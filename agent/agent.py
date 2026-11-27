@@ -13,6 +13,7 @@ Usage :
     repondre("Je cherche un lot de 3000 m² à Sfax")
 """
 
+import contextvars
 import importlib.util
 import json
 import re
@@ -24,6 +25,7 @@ import ollama
 import yaml
 
 from agent import outils as outils_csv            # anciens outils sur CSV (tests, secours)
+from donnees.entites import resoudre_lieux        # résolveur de lieux commun (fautes, arabizi)
 
 try:
     from donnees import outils_agent as outils    # outils de P2 sur la base PostgreSQL
@@ -405,54 +407,38 @@ def _simple(texte: Any) -> str:
     return re.sub(r"[^a-z0-9]+", " ", sans_accent).strip()
 
 
-def _zones_connues() -> list[tuple[int, str]]:
-    """(code, nom) de toutes les zones ; les zones visibles sur la carte d'abord."""
+def _zones_pour_le_resolveur() -> Optional[list[tuple]]:
+    """Zones données au résolveur de lieux : celles de la base (None : il les lit lui-même),
+    ou celles des CSV quand la couche données de P2 n'est pas installée (tests)."""
     if SUR_BASE:
-        lignes = outils._lignes("SELECT code_zone, nom_fr FROM dalila.v_zones ORDER BY visible_carte DESC, code_zone")
-        return [(int(z["code_zone"]), z["nom_fr"]) for z in lignes]
+        return None
     zones = outils_csv._lire("zones")
-    return [(int(c), n) for c, n in zip(zones["code_zone"], zones["zone_libelle_francais"])]
+    return [(int(c), n, None, outils_csv.GOUVERNORATS.get(int(g)), True)
+            for c, n, g in zip(zones["code_zone"], zones["zone_libelle_francais"], zones["gouv_id"])]
+
+
+def _lieux(texte: Any, preference: str = "gouvernorat") -> list[dict]:
+    """Lieux cités, tolérant les fautes (« el kreb » → El Krib) ; [] si le résolveur échoue."""
+    try:
+        return resoudre_lieux(str(texte or ""), zones=_zones_pour_le_resolveur(), preference=preference)
+    except Exception:
+        return []
 
 
 def trouver_zone(nom: Any) -> Optional[int]:
-    """Code d'une zone à partir de son code ou de son nom (« El Krib », « zone de Thyna »)."""
+    """Code d'une zone à partir de son code ou de son nom, même mal écrit (« El Kreb », « zone de Thyna »)."""
     if str(nom).strip().isdigit():
         return int(nom)
-    cherche = re.sub(r"\b(la|le|les|zone|zones|industrielle|de|du|d)\b", " ", _simple(nom))
-    cherche = " ".join(cherche.split())
-    if len(cherche) < 3:
-        return None
-    try:
-        zones = _zones_connues()
-    except Exception:
-        return None
-    for exact in (True, False):
-        for code, libelle in zones:
-            simple = _simple(libelle)
-            if (cherche == simple) if exact else (cherche in simple or simple in cherche):
-                return code
-    return None
+    return next((l["code_zone"] for l in _lieux(nom, preference="zone") if l["type"] == "zone"), None)
 
 
 def zones_citees(texte: str) -> list[int]:
-    """Codes des zones dont le nom apparaît dans le texte (« Compare El Krib et Thyna »).
+    """Codes des zones citées dans le texte (« Compare El Krib et Thyna »), sans doublon.
 
     Un nom qui est aussi celui d'un gouvernorat (Gafsa, Gabès...) n'est pas retenu :
     « les zones à Gafsa » désigne le gouvernorat.
     """
-    simple = f" {_simple(texte)} "
-    gouvernorats = {_simple(g) for g in outils_csv.GOUVERNORATS.values()}
-    trouvees: dict[str, int] = {}
-    try:
-        zones = _zones_connues()
-    except Exception:
-        return []
-    for code, libelle in zones:
-        nom = _simple(libelle)
-        if len(nom) >= 4 and nom not in gouvernorats and nom not in trouvees and f" {nom} " in simple:
-            trouvees[nom] = code
-    # Un nom contenu dans un autre déjà trouvé (« El Kef » dans « El Kef Extension ») est retiré.
-    return [c for n, c in trouvees.items() if not any(n != m and n in m for m in trouvees)]
+    return list(dict.fromkeys(l["code_zone"] for l in _lieux(texte) if l["type"] == "zone"))
 
 
 _DOMAINE = re.compile(
@@ -560,10 +546,32 @@ def _service(nom: str) -> dict:
     return resultat
 
 
+# Question en cours (française et telle qu'écrite par le visiteur), pour compléter les outils.
+_QUESTION: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("question_dalila_agent", default=None)
+
+
+def _completer_documents(arguments: Any) -> dict:
+    """rechercher_documents : question d'origine et zone citée ajoutées si le modèle les a omises
+    (« hauteur max fi El Kreb » → code_zone 931803, pour chercher d'abord dans son cahier des charges)."""
+    arguments = dict(arguments or {})
+    question = _QUESTION.get() or {}
+    arguments.setdefault("question_fr", question.get("question_fr"))
+    if not arguments.get("question_originale") and question.get("question_originale"):
+        arguments["question_originale"] = question["question_originale"]
+    if arguments.get("code_zone") in (None, ""):
+        textes = " ".join(str(arguments.get(c) or "") for c in ("question_fr", "question_originale"))
+        zones = zones_citees(textes)
+        if zones:
+            arguments["code_zone"] = zones[0]
+    return arguments
+
+
 def executer_outil(nom: str, arguments: Any) -> dict:
     """Exécute un outil demandé par Qwen. Un outil inconnu ou mal appelé renvoie une erreur."""
     if nom not in FONCTIONS and nom != "comparer_zones":
         return {"ok": False, "erreur": f"Outil inconnu : {nom}"}
+    if nom == "rechercher_documents":
+        arguments = _completer_documents(arguments)
     schema = next(o for o in OUTILS if o["function"]["name"] == nom)["function"]["parameters"]
     prevus = schema["properties"]
     manquants = [p for p in schema["required"] if dict(arguments or {}).get(p) in (None, "", [])]
@@ -739,7 +747,19 @@ def reponse_par_les_outils(message: str, concepts: Optional[list[str]] = None) -
 
 
 def repondre(message: str, history: Optional[list[dict]] = None,
-             contexte: Optional[dict] = None, concepts: Optional[list[str]] = None) -> dict:
+             contexte: Optional[dict] = None, concepts: Optional[list[str]] = None,
+             question_originale: Optional[str] = None) -> dict:
+    """Répond à une question en français (voir _repondre). question_originale : le message du
+    visiteur tel qu'il l'a écrit, transmis à la recherche dans les documents."""
+    jeton = _QUESTION.set({"question_fr": message, "question_originale": question_originale or message})
+    try:
+        return _repondre(message, history, contexte, concepts)
+    finally:
+        _QUESTION.reset(jeton)
+
+
+def _repondre(message: str, history: Optional[list[dict]] = None,
+              contexte: Optional[dict] = None, concepts: Optional[list[str]] = None) -> dict:
     """Répond à une question en français. Renvoie message, source, action et les outils appelés.
 
     concepts : concepts repérés par normaliser() de P1 (« Lieu:Sfax », « Surface:3000 »...).

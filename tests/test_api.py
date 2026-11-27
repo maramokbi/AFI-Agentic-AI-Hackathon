@@ -13,7 +13,7 @@ from agent import api
 def faux_agent(monkeypatch):
     recu = {}
 
-    def repondre(question, history=None, contexte=None, concepts=None):
+    def repondre(question, history=None, contexte=None, concepts=None, question_originale=None):
         recu["question"], recu["history"] = question, history
         recu["concepts"] = concepts
         return {

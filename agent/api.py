@@ -200,5 +200,5 @@ def _demander_a_l_agent(demande: Demande, compris: dict, historique: list[dict],
             return agent.reponse_par_les_outils(question, compris.get("concepts"))
         # contexte : zone ou lot affiché sur la carte ; concepts : repérés par P1 dans le message
         # d'origine (lieu, surface, commodité), utilisés si le modèle n'appelle aucun outil.
-        return agent.repondre(question_fr, historique,
-                              contexte=demande.contexte, concepts=compris.get("concepts"))
+        return agent.repondre(question_fr, historique, contexte=demande.contexte,
+                              concepts=compris.get("concepts"), question_originale=demande.message)
