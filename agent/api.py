@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from agent import agent
+from agent import agent, chrono
 
 # Journal de l'API (préchauffage, durées) : visible dans la console d'uvicorn.
 journal = logging.getLogger("dalila")
@@ -171,6 +171,14 @@ def health() -> dict[str, Any]:
 
 @app.post("/carte/chatbot", response_model=Reponse)
 def chatbot(demande: Demande) -> Reponse:
+    """normaliser() → agent → rediger(), avec la durée de chaque étape dans le journal."""
+    with chrono.question() as etapes:
+        reponse = _chatbot(demande)
+    journal.info("durées « %s » (source %s) : %s", demande.message[:60], reponse.source, chrono.resume(etapes))
+    return reponse
+
+
+def _chatbot(demande: Demande) -> Reponse:
     """normaliser() → agent → rediger().
 
     Voie rapide : P1 repère la langue et les critères sans le modèle (0 s). Si la demande est
@@ -182,7 +190,8 @@ def chatbot(demande: Demande) -> Reponse:
     # « et gaseline ? » après « des zones à Bizerte ? » : la question complète est reconstruite.
     question = question_de_suite(demande.message, historique) or demande.message
 
-    compris = normaliser(question, use_llm=False) | {"question_posee": question}
+    with chrono.mesurer("normaliser"):
+        compris = normaliser(question, use_llm=False) | {"question_posee": question}
     resultat = None
     if compris.get("perimetre") == "suspect":
         resultat = agent.reponse_fixe(agent.MESSAGE_SUSPECT)
@@ -192,7 +201,8 @@ def chatbot(demande: Demande) -> Reponse:
         resultat = _demander_a_l_agent(demande, compris, historique, direct=True)
 
     if resultat is None:
-        compris = normaliser(question) | {"question_posee": question}
+        with chrono.mesurer("normaliser avec le modèle"):
+            compris = normaliser(question) | {"question_posee": question}
         # P1 classe la question : « suspect » = tentative de modifier les consignes,
         # « hors_sujet » = sans rapport avec l'AFI. Réponse fixe, sans appeler le modèle.
         # Le classement « hors_sujet » se trompe parfois (vu : « Compare les zones El Krib et Thyna ») :
@@ -210,8 +220,10 @@ def chatbot(demande: Demande) -> Reponse:
             resultat = _demander_a_l_agent(demande, compris, historique)
 
     lang = compris.get("lang") or demande.lang
+    with chrono.mesurer("rediger"):
+        message = rediger(resultat["message"], lang, compris.get("ecriture", "latin"))
     return Reponse(
-        message=rediger(resultat["message"], lang, compris.get("ecriture", "latin")),
+        message=message,
         log_id=next(_numero_journal),
         source=resultat["source"],
         action=resultat["action"],

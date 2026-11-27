@@ -24,6 +24,7 @@ from typing import Any, Optional
 import ollama
 import yaml
 
+from agent import chrono                          # durées écrites dans le journal de l'API
 from agent import outils as outils_csv            # anciens outils sur CSV (tests, secours)
 from donnees.entites import resoudre_lieux        # résolveur de lieux commun (fautes, arabizi)
 
@@ -674,6 +675,12 @@ def _completer_documents(arguments: Any) -> dict:
 
 
 def executer_outil(nom: str, arguments: Any) -> dict:
+    """Exécute un outil demandé par Qwen ou par les filets ; sa durée va dans le journal."""
+    with chrono.mesurer(f"outil {nom}"):
+        return _executer_outil(nom, arguments)
+
+
+def _executer_outil(nom: str, arguments: Any) -> dict:
     """Exécute un outil demandé par Qwen. Un outil inconnu ou mal appelé renvoie une erreur."""
     if nom not in FONCTIONS and nom != "comparer_zones":
         return {"ok": False, "erreur": f"Outil inconnu : {nom}"}
@@ -892,12 +899,13 @@ def _repondre(message: str, history: Optional[list[dict]] = None,
     appels: list[tuple[str, dict]] = []   # (nom de l'outil, résultat)
     texte = ""
 
-    for _ in range(TOURS_MAX):
+    for tour in range(1, TOURS_MAX + 1):
         try:
-            reponse = client.chat(
-                model=modele, messages=messages, tools=OUTILS,
-                options=OPTIONS, keep_alive=GARDER_EN_MEMOIRE,
-            )
+            with chrono.mesurer(f"llm tour {tour}"):
+                reponse = client.chat(
+                    model=modele, messages=messages, tools=OUTILS,
+                    options=OPTIONS, keep_alive=GARDER_EN_MEMOIRE,
+                )
         except Exception:
             # Étape 6 : Ollama ne répond pas (délai de 30 s dépassé, service arrêté...).
             if appels:
