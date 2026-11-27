@@ -1,0 +1,45 @@
+"""Tests de normaliser() (P1) avec le résolveur de lieux commun. Le modèle n'est jamais appelé."""
+
+import pytest
+
+from donnees import entites
+from langue import normaliser as module
+from langue.normaliser import normaliser
+
+
+@pytest.fixture(autouse=True)
+def sans_modele_ni_base(monkeypatch):
+    """Qwen absent (le gabarit du code s'applique) ; gouvernorats seuls, sans base."""
+    appels = []
+    monkeypatch.setattr(module, "_appeler_llm", lambda *a, **k: appels.append(a) or None)
+    monkeypatch.setattr(entites, "_zones_de_la_base", lambda: [])
+    entites.vider_cache()
+    yield appels
+    entites.vider_cache()
+
+
+def test_lieu_mal_ecrit_corrige_en_arabizi():
+    c = normaliser("n7eb 9at3a f gaseline")
+    assert "Kasserine" in c["question_fr"]
+    assert "Lieu:Kasserine" in c["concepts"]
+    assert [l["nom"] for l in c["lieux"]] == ["Kasserine"]
+
+
+def test_question_en_francais_gardee_avec_le_lieu_corrige(sans_modele_ni_base):
+    c = normaliser("Quelles zones à bizert ?")
+    assert c["question_fr"] == "Quelles zones à Bizerte ?"
+    assert c["concepts"][0] == "Lieu:Bizerte"
+    assert sans_modele_ni_base == []            # ni reformulation, ni contrôle du périmètre par le modèle
+
+
+def test_le_modele_recoit_les_lieux_corriges(monkeypatch):
+    recu = {}
+
+    def faux_llm(system, user, max_tokens=120):
+        recu["user"] = user
+        return "Je veux un lot à Kasserine."
+
+    monkeypatch.setattr(module, "_appeler_llm", faux_llm)
+    c = normaliser("n7eb 9at3a f gasrine")
+    assert "Lieux reconnus : Kasserine (gouvernorat)" in recu["user"]
+    assert c["question_fr"] == "Je veux un lot à Kasserine."   # accepté : le nom officiel y est
