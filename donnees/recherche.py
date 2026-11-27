@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from functools import lru_cache
 
-from donnees.reglages import config, connexion
+from donnees.reglages import config, connexion, connexion_lecture
 
 COLONNES = ("id, origine, origine_id, code_zone, titre, texte, texte_fr, langue, page_debut, page_fin, url")
 
@@ -108,12 +109,41 @@ def citation(c: dict) -> str:
     return c["url"] or c["titre"] or c["origine"]
 
 
+def verdict_de(confiance: float | None) -> str:
+    """pertinent / incertain / hors_sujet selon la similarité du meilleur passage (seuils de config.yaml).
+
+    Mesuré sur la base : questions AFI ≥ 0,566 ; questions hors sujet ≤ 0,532 (voir mesures/).
+    """
+    r = config()["recherche"]
+    if confiance is None or confiance < r.get("seuil_hors_sujet", 0.50):
+        return "hors_sujet"
+    return "pertinent" if confiance >= r.get("seuil_pertinent", 0.57) else "incertain"
+
+
+def elargir(question_fr: str, question_originale: str | None = None) -> str:
+    """Ajoute à la recherche par mots-clés les termes des synonymes reconnus (table dalila.synonymes).
+
+    « 9at3a », « أرض », « plot » → « lot » : la recherche plein texte trouve aussi les passages en français.
+    """
+    texte = f" {question_fr} {question_originale or ''} ".lower()
+    try:
+        lignes = connexion_lecture().execute(
+            "SELECT forme, terme FROM dalila.synonymes WHERE actif").fetchall()
+    except Exception:  # noqa: BLE001 - table absente : pas d'élargissement
+        return question_fr
+    ajouts = {terme for forme, terme in lignes
+              if re.search(r"(?<![\w])" + re.escape(forme.lower()) + r"(?![\w])", texte)}
+    return question_fr + (" " + " ".join(sorted(ajouts)) if ajouts else "")
+
+
 def rechercher_documents(question_fr: str, question_originale: str | None = None,
                          code_zone: int | None = None, origines: list[str] | None = None,
                          k: int | None = None, candidats: int = 30,
                          reranker: bool | None = None) -> list[dict]:
     """Renvoie les k meilleurs passages : texte original, traduction, source, page, url, score.
 
+    Chaque passage porte aussi `similarite` (son propre score de sens), `confiance` (similarité du
+    meilleur passage de toute la base pour cette question) et `verdict` (pertinent / incertain / hors_sujet).
     reranker : None = selon config.yaml (reranker_actif : auto = si GPU), True = forcer, False = RRF seule.
     """
     from donnees.indexation import vecteur
@@ -121,29 +151,36 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
     r = config()["recherche"]
     k = k or r["resultats"]
     filtre, params = _filtre(code_zone, origines)
+    texte_mots = elargir(question_fr, question_originale)
     listes: list[list[int]] = []
-    with connexion() as conn, conn.cursor() as cur:
-        cur.execute("SET LOCAL hnsw.ef_search = 100")
+    conn = connexion_lecture()
+    with conn.cursor() as cur:
         v_fr = vecteur(question_fr)
-        cur.execute(f"SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} "
-                    f"ORDER BY embedding <=> %s LIMIT %s", (*params, v_fr, candidats))
-        listes.append([i for (i,) in cur.fetchall()])
+        cur.execute(f"SELECT id, embedding <=> %s FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} "
+                    f"ORDER BY embedding <=> %s LIMIT %s", (v_fr, *params, v_fr, candidats))
+        lignes = cur.fetchall()
+        listes.append([i for i, _ in lignes])
+        confiance = 1 - lignes[0][1] if lignes else None
 
         # plein texte en OU : « lot & industriel & sfax » devient « lot | industriel | sfax »
         cur.execute(
             f"""SELECT id FROM dalila.chunks,
                        to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
                 WHERE tsv @@ q AND {filtre} ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
-            (question_fr, *params, candidats))
+            (texte_mots, *params, candidats))
         listes.append([i for (i,) in cur.fetchall()])
 
+        v_o = None
         if question_originale and question_originale.strip() != question_fr.strip():
             v_o = vecteur(question_originale)
             cur.execute(
-                f"""SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre}
-                    ORDER BY LEAST(embedding <=> %s, coalesce(embedding_orig <=> %s, 2)) LIMIT %s""",
-                (*params, v_o, v_o, candidats))
-            listes.append([i for (i,) in cur.fetchall()])
+                f"""SELECT id, LEAST(embedding <=> %s, coalesce(embedding_orig <=> %s, 2)) AS d
+                    FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} ORDER BY d LIMIT %s""",
+                (v_o, v_o, *params, candidats))
+            lignes = cur.fetchall()
+            listes.append([i for i, _ in lignes])
+            if lignes:
+                confiance = max(confiance or 0, 1 - lignes[0][1])
 
         if code_zone is not None:
             # priorité aux passages de la zone demandée (son cahier des charges, sa fiche) :
@@ -155,7 +192,7 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
                 """SELECT id FROM dalila.chunks,
                        to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
                    WHERE tsv @@ q AND code_zone = %s ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
-                (question_fr, code_zone, candidats))
+                (texte_mots, code_zone, candidats))
             listes.append([i for (i,) in cur.fetchall()])
 
         scores = fusion_rrf(listes, r["k_rrf"])
@@ -163,19 +200,42 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
         meilleurs = sorted(scores, key=scores.get, reverse=True)[:r.get("reranker_candidats", 20) if avec_reranker else k]
         if not meilleurs:
             return []
-        cur.execute(f"SELECT {COLONNES} FROM dalila.chunks WHERE id = ANY(%s)", (meilleurs,))
+        cur.execute(f"SELECT {COLONNES}, 1 - (embedding <=> %s) AS similarite FROM dalila.chunks WHERE id = ANY(%s)",
+                    (v_fr, meilleurs))
         noms = [c.name for c in cur.description]
         par_id = {l[0]: dict(zip(noms, l)) for l in cur.fetchall()}
+    verdict = verdict_de(confiance)
     resultats = []
     for chunk_id in meilleurs:
         c = par_id[chunk_id]
         c["score"] = c["score_rrf"] = round(scores[chunk_id], 5)
+        c["similarite"] = round(float(c["similarite"]), 4) if c["similarite"] is not None else None
+        c["confiance"] = round(float(confiance), 4) if confiance is not None else None
+        c["verdict"] = verdict
         c["citation"] = citation(c)
         c["url_page"] = lien_page(c)
         resultats.append(c)
     if avec_reranker:
         resultats = reclasser(question_fr, resultats, code_zone)
     return resultats[:k]
+
+
+def prechauffer() -> dict:
+    """À appeler au démarrage de l'API : charge bge-m3 (et le reranker s'il est actif), ouvre la connexion.
+
+    Sans ça, la première question attend environ 80 s (mesuré sur un PC 8 Go sans GPU).
+    """
+    import time
+
+    from donnees.indexation import vecteur
+
+    t = time.perf_counter()
+    connexion_lecture()
+    vecteur("préchauffage")
+    if reranker_par_defaut():
+        modele_reranker()
+    rechercher_documents("préchauffage de la recherche", k=1)
+    return {"ok": True, "duree_s": round(time.perf_counter() - t, 1), "reranker": reranker_par_defaut()}
 
 
 def rechercher(q: str, k: int = 5, question_originale: str | None = None,
@@ -186,7 +246,8 @@ def rechercher(q: str, k: int = 5, question_originale: str | None = None,
     `source` est la citation lisible (« CC-Gabes-2005.pdf — Article 11 … (p. 34) », « FAQ AFI »…).
     """
     return [{"texte": r["texte"], "source": r["citation"], "url": r["url"], "url_page": r["url_page"],
-             "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"], "score": r["score"]}
+             "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"], "score": r["score"],
+             "confiance": r["confiance"], "verdict": r["verdict"]}
             for r in rechercher_documents(q, question_originale, code_zone, k=k)]
 
 
@@ -212,7 +273,7 @@ def regles_zone(code_zone: int, regles: list[str] | None = None) -> list[dict]:
              stationnement, activites_autorisees, activites_interdites.
     L'agent cite `valeur` / `extrait` tels quels (une zone peut avoir plusieurs sous-zones).
     """
-    with connexion() as conn, conn.cursor() as cur:
+    with connexion_lecture().cursor() as cur:
         cur.execute(
             """SELECT r.regle, r.valeur, r.extrait, r.page, r.valide, d.nom_original, d.url_publique
                FROM dalila.regles_zone r JOIN dalila.documents d ON d.id = r.document_id

@@ -1,0 +1,44 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-xl">
+  <h2 class="mb-1">Questions à traiter</h2>
+  <p class="text-muted mb-3">Questions que Dalila n'a pas su traiter, regroupées par sujet. Un groupe passe en <b>alerte</b>
+    quand plusieurs visiteurs différents posent la même chose. Corrigez la cause (connaissance, synonyme, page, document),
+    puis rejouez les questions.</p>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn {% if onglet == 'a_traiter' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?vue=a_traiter">
+      À traiter <span class="badge bg-red ms-1">{{ compteurs.alertes }}</span> <span class="badge ms-1">{{ compteurs.nouveaux }}</span></a>
+    <a class="btn {% if onglet == 'resolues' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?vue=resolues">Résolues</a>
+    <a class="btn {% if onglet == 'hors_perimetre' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?vue=hors_perimetre">
+      Hors périmètre <span class="badge ms-1">{{ compteurs.hors_perimetre }}</span></a>
+    <a class="btn {% if onglet == 'tout' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?vue=tout">Tout</a>
+  </div>
+
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>Type</th><th>Sujet</th><th>Lieu</th><th>Visiteurs</th><th>Questions</th><th>Dernière</th><th>Statut</th></tr></thead>
+        <tbody>
+        {% for g in groupes %}
+        {% set t = types.get(g.type, (g.type, 'bg-secondary', '')) %}
+        <tr>
+          <td><span class="badge {{ t[1] }} text-white">{{ t[0] }}</span></td>
+          <td><a href="/admin/questions/{{ g.id }}">{{ g.sujet }}</a>
+            {% if g.exemple and g.exemple != g.sujet %}<br><small class="text-muted">« {{ g.exemple[:110] }} »</small>{% endif %}</td>
+          <td>{{ g.gouvernorat or '' }}{% if g.code_zone %}<br><small class="text-muted">zone {{ g.code_zone }}</small>{% endif %}</td>
+          <td><b>{{ g.nb_personnes }}</b></td>
+          <td>{{ g.nb_questions }}</td>
+          <td><small>{{ g.derniere.strftime('%d/%m %H:%M') }}</small></td>
+          <td><span class="badge {% if g.statut in ('alerte', 'rouvert') %}bg-red text-white{% elif g.statut == 'resolu' %}bg-green text-white{% elif g.statut == 'en_cours' %}bg-blue text-white{% endif %}">{{ g.statut }}</span>
+            {% if g.resolution %}<br><small class="text-muted">{{ g.resolution }}</small>{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-muted">Rien ici pour l'instant. Les questions arrivent quand l'agent appelle les outils de P2.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

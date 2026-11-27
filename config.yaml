@@ -45,5 +45,13 @@ recherche:
   reranker_candidats: 20        # passages relus par le reranker
   reranker_longueur: 512        # tokens par paire question + passage
   bonus_zone: 0.1               # ajouté à la note d'un passage de la zone demandée
+  seuil_pertinent: 0.57         # similarité du meilleur passage : au-dessus, Dalila répond en citant
+  seuil_hors_sujet: 0.50        # en dessous : « je ne sais pas » + contact AFI (mesuré : AFI ≥ 0,566, hors sujet ≤ 0,532)
+
+signalements:                   # questions que Dalila n'a pas su traiter → admin, « Questions à traiter »
+  actif: true
+  seuil_personnes: 2            # visiteurs distincts avant de passer en alerte
+  seuil_regroupement: 0.80      # similarité pour ranger deux questions dans le même groupe
+  webhook:                      # facultatif : URL Teams / Discord / Slack prévenue à chaque alerte
 
 langues: [tn, fr, en, ar, dz, ly, de, tr]

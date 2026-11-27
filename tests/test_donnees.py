@@ -225,3 +225,94 @@ def test_rechercher_format_p3():
     res = rechercher("comment obtenir une attestation de mainlevée", 3)
     assert 0 < len(res) <= 3
     assert {"texte", "source", "url", "url_page", "page", "origine", "code_zone", "score"} <= set(res[0])
+
+
+# ---------------------------------------------------------------- signalements et outils de l'agent
+def test_anonymiser():
+    from donnees.signalements import anonymiser
+    t = anonymiser("je m'appelle Sami Ben Ali, tel 98 123 456, mail sami@x.tn, CIN 01234567, je cherche un lot de 3000 m2")
+    assert "Sami" not in t and "98 123 456" not in t and "sami@x.tn" not in t and "01234567" not in t
+    assert "3000 m2" in t and "lot" in t
+
+
+def test_verdict_de():
+    from donnees.recherche import verdict_de
+    assert verdict_de(0.70) == "pertinent" and verdict_de(0.53) == "incertain"
+    assert verdict_de(0.40) == "hors_sujet" and verdict_de(None) == "hors_sujet"
+
+
+def test_visiteur_perdu():
+    from donnees.signalements import est_incompris
+    for m in ["ma fhemtch", "je ne comprends pas", "I don't understand", "ما فهمتش", "??"]:
+        assert est_incompris(m), m
+    assert not est_incompris("je cherche un lot à Sfax")
+
+
+@base
+def test_classement_des_questions():
+    from donnees.signalements import classer, lieu_de
+    assert lieu_de("n7eb 9at3a f Sfax")[1] == "Sfax"
+    assert classer("recette du couscous", None, "hors_sujet") == "hors_perimetre"
+    assert classer("quel est le COS à OM Laatham Sidi Bouzid", None, "hors_sujet") == "document_manquant"
+    assert classer("subvention pour un projet de drones", None, "hors_sujet") == "information_absente"
+    assert classer("hauteur maximale", None, "pertinent") is None
+
+
+@base
+def test_outils_agent_compatibles_p3(monkeypatch):
+    import json
+    from donnees import outils_agent as o
+    monkeypatch.setattr(o, "_signaler", lambda *a, **k: None)
+    z = o.rechercher_zones(gouvernorat="Jendouba")
+    assert z["ok"] and z["zones"]
+    assert {"code_zone", "zone_libelle_francais", "gouvernorat", "prixunitaire"} <= set(z["zones"][0])
+    lots = o.lister_lots(931500, surface_min=2000)
+    assert lots["nombre"] == 7 and {"LOT_ID", "LOT_NUM", "LOT_SUP_LOTIS"} <= set(lots["lots"][0])
+    d = o.details_zone(931803)
+    assert {"zc_libelle_francais", "zc_distance", "zc_unite"} <= set(d["commodites"][0])
+    assert {"categorie", "nom", "distance_km"} <= set(d["services_proches"][0])
+    assert o.rechercher_zones(gouvernorat="Atlantide")["ok"] is False
+    json.dumps([z, lots, d, o.contact_afi()], ensure_ascii=False)       # les résultats partent au LLM en JSON
+
+
+@base
+def test_aucun_lot_propose_le_plus_proche_et_signale(monkeypatch):
+    from donnees import outils_agent as o
+    vus = []
+    monkeypatch.setattr(o, "_signaler", lambda type_, sujet=None, **k: vus.append((type_, sujet)))
+    r = o.rechercher_zones(gouvernorat="Sfax", surface_min=3000)
+    assert r["nombre"] == 0 and r["plus_grand_lot_disponible"]["superficie_m2"] == 2909
+    assert vus == [("demande_non_satisfaite", "lot disponible ≥ 3000 m² à Sfax")]
+    assert o.regles_zone(931899)["document_manquant"] is True
+
+
+@base
+def test_signalements_regroupes_et_alerte():
+    from donnees.reglages import connexion
+    from donnees.signalements import signaler
+    sujet = "TEST pytest : lot ≥ 9999 m² à Sfax"
+    try:
+        g1 = signaler("n7eb 9at3a kbira f Sfax", type="demande_non_satisfaite", personne="pytest-a", sujet=sujet, attendre=True)
+        g2 = signaler("je veux un très grand lot à Sfax", type="demande_non_satisfaite", personne="pytest-a", sujet=sujet, attendre=True)
+        with connexion() as c:
+            assert c.execute("SELECT statut, nb_personnes FROM dalila.signalement_groupes WHERE id=%s", (g1,)).fetchone() == ("nouveau", 1)
+        g3 = signaler("lot 10000 m2 Sfax", type="demande_non_satisfaite", personne="pytest-b", sujet=sujet, attendre=True)
+        assert g1 == g2 == g3
+        with connexion() as c:
+            assert c.execute("SELECT statut, nb_personnes, nb_questions FROM dalila.signalement_groupes WHERE id=%s",
+                             (g1,)).fetchone() == ("alerte", 2, 3)
+            assert c.execute("SELECT count(*) FROM dalila.signalements WHERE personne LIKE 'pytest%%'").fetchone()[0] == 0
+    finally:
+        with connexion() as c:
+            c.execute("DELETE FROM dalila.signalement_groupes WHERE sujet = %s", (sujet,))
+
+
+@base
+def test_questions_resolues_ne_regressent_pas():
+    from donnees.reglages import connexion
+    from donnees.recherche import rechercher_documents
+    with connexion() as c:
+        cas = c.execute("SELECT question_fr, question, code_zone, attendu FROM dalila.tests_regression").fetchall()
+    for qfr, q, zone, attendu in cas:
+        ids = {r["id"] for r in rechercher_documents(qfr, q, zone)}
+        assert ids & set(attendu.get("chunk_ids", [])) or not attendu.get("chunk_ids"), qfr

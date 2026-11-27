@@ -192,6 +192,70 @@ CREATE TABLE IF NOT EXISTS dalila.regles_zone (
 );
 CREATE INDEX IF NOT EXISTS regles_zone_zone ON dalila.regles_zone (code_zone);
 
+-- ---------- Synonymes (élargissent la recherche par mots-clés) ----------
+-- « 9at3a », « أرض », « plot » → « lot ». Ajoutés depuis l'admin (questions à traiter) ou le lexique de P1.
+CREATE TABLE IF NOT EXISTS dalila.synonymes (
+    id        bigserial PRIMARY KEY,
+    forme     text NOT NULL,             -- ce que le visiteur écrit
+    terme     text NOT NULL,             -- le mot des documents (français)
+    concept   text,                      -- famille de l'ontologie : Lot, Lieu, Démarche…
+    langue    text,                      -- tn, ar, en, fr…
+    origine   text NOT NULL DEFAULT 'admin',   -- admin, lexique_p1
+    actif     boolean NOT NULL DEFAULT true,
+    cree      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (forme, terme)
+);
+
+-- ---------- Questions que Dalila n'a pas su traiter ----------
+-- Un GROUPE = un même sujet demandé (questions proches par le sens, même type, même zone).
+-- type : information_absente (sujet AFI sans réponse), document_manquant (PDF de la zone absent),
+--        demande_non_satisfaite (la donnée existe mais la réponse est « aucun » : besoin pour l'AFI),
+--        incompris (le visiteur est perdu), avis_negatif, hors_perimetre (maths, météo… : compté à part).
+-- statut : nouveau → alerte (assez de personnes distinctes) → resolu / ignore ; rouvert si ça revient.
+CREATE TABLE IF NOT EXISTS dalila.signalement_groupes (
+    id            bigserial PRIMARY KEY,
+    type          text NOT NULL,
+    sujet         text NOT NULL,          -- « lots ≥ 3000 m² à Sfax », exemple de question…
+    code_zone     integer,
+    gouvernorat   text,
+    exemple       text,                   -- première question (anonymisée)
+    nb_questions  integer NOT NULL DEFAULT 0,
+    nb_personnes  integer NOT NULL DEFAULT 0,
+    statut        text NOT NULL DEFAULT 'nouveau',
+    resolution    text,                   -- ce que l'admin a fait
+    vecteur       vector(1024),           -- centre du groupe (question française)
+    premiere      timestamptz NOT NULL DEFAULT now(),
+    derniere      timestamptz NOT NULL DEFAULT now(),
+    resolu_le     timestamptz
+);
+CREATE INDEX IF NOT EXISTS signalement_groupes_statut ON dalila.signalement_groupes (statut, type);
+
+CREATE TABLE IF NOT EXISTS dalila.signalements (
+    id            bigserial PRIMARY KEY,
+    groupe_id     bigint REFERENCES dalila.signalement_groupes(id) ON DELETE CASCADE,
+    type          text NOT NULL,
+    personne      text,                   -- empreinte de la session (jamais l'identité)
+    question      text NOT NULL,          -- anonymisée : noms, téléphones, CIN, RNE, e-mails retirés
+    question_fr   text,
+    lang          text,
+    confiance     real,
+    passages      jsonb,                  -- [{id, citation, similarite}] trouvés à ce moment-là
+    details       jsonb,                  -- outil et arguments, commentaire d'avis…
+    cree          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS signalements_groupe ON dalila.signalements (groupe_id);
+
+-- Questions résolues dans l'admin : rejouées par les tests pour ne jamais régresser.
+CREATE TABLE IF NOT EXISTS dalila.tests_regression (
+    id          bigserial PRIMARY KEY,
+    groupe_id   bigint REFERENCES dalila.signalement_groupes(id) ON DELETE SET NULL,
+    question_fr text NOT NULL,
+    question    text,
+    code_zone   integer,
+    attendu     jsonb NOT NULL,           -- {"origine": "connaissance", "origine_id": 92} ou {"chunk_ids": [...]}
+    cree        timestamptz NOT NULL DEFAULT now()
+);
+
 -- ---------- Journal des modifications (admin) ----------
 CREATE TABLE IF NOT EXISTS dalila.journal (
     id         bigserial PRIMARY KEY,

@@ -5,6 +5,7 @@
 
   <div class="row row-cards mb-4">
     {% set cartes = [
+      ("Questions à traiter", chiffres.questions_alertes ~ " en alerte · " ~ chiffres.questions_nouvelles ~ " nouvelles", "/admin/questions", chiffres.questions_alertes > 0),
       ("Zones", chiffres.zones, "/admin/zone/list", false),
       ("Lots", chiffres.lots, "/admin/lot/list", false),
       ("FAQ actives", chiffres.faq, "/admin/connaissance/list", false),

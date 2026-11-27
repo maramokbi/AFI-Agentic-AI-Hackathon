@@ -64,3 +64,31 @@ def connexion():
         # extension pas encore créée (premier lancement) : schema.sql la crée
         conn.rollback()
     return conn
+
+
+_locale = __import__("threading").local()
+
+
+def connexion_lecture():
+    """Connexion de LECTURE réutilisée (une par thread, autocommit) pour la recherche et les outils.
+
+    Évite d'ouvrir une connexion à chaque question ; rouverte toute seule si elle a été coupée
+    (redémarrage de Docker…). Pour écrire, utiliser connexion() dans un bloc `with`.
+    """
+    import psycopg
+
+    conn = getattr(_locale, "conn", None)
+    if conn is not None and not conn.closed:
+        try:
+            conn.execute("SELECT 1")
+            return conn
+        except psycopg.Error:
+            conn.close()
+    conn = connexion()
+    conn.autocommit = True
+    try:
+        conn.execute("SET hnsw.ef_search = 100")
+    except psycopg.Error:
+        pass
+    _locale.conn = conn
+    return conn

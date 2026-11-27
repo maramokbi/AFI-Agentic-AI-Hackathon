@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy import create_engine
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, RedirectResponse, Response
 
@@ -251,10 +252,13 @@ class VuePilotage(BaseView):
                 (SELECT count(*) FROM dalila.pages WHERE statut IN ('a_verifier', 'erreur')),
                 (SELECT count(*) FROM dalila.chunks), (SELECT count(*) FROM dalila.chunks WHERE embedding IS NULL),
                 (SELECT count(*) FROM dalila.chunks WHERE traduction_ok = false),
-                (SELECT count(*) FROM dalila.codes WHERE champ = 'lot_etape' AND disponible IS NULL AND libelle_fr IS NULL)""")
+                (SELECT count(*) FROM dalila.codes WHERE champ = 'lot_etape' AND disponible IS NULL AND libelle_fr IS NULL),
+                (SELECT count(*) FROM dalila.signalement_groupes WHERE statut IN ('alerte', 'rouvert') AND type <> 'hors_perimetre'),
+                (SELECT count(*) FROM dalila.signalement_groupes WHERE statut IN ('nouveau', 'en_cours') AND type <> 'hors_perimetre')""")
             v = cur.fetchone()
         chiffres = dict(zip(["zones", "lots", "faq", "docs_prets", "docs", "pages_a_verifier", "chunks",
-                             "sans_vecteur", "traductions_douteuses", "codes_inconnus"], v))
+                             "sans_vecteur", "traductions_douteuses", "codes_inconnus", "questions_alertes",
+                             "questions_nouvelles"], v))
         return await rendre(self, request, "pilotage.html", chiffres=chiffres, actions=ACTIONS,
                             taches=taches.historique, ocr_disponible=OCR_DISPONIBLE)
 
@@ -297,6 +301,115 @@ def lancer_ocr(document_id: int, pages: list[int] | None = None, forcer: bool = 
         taches.actualiser_index()
 
     return taches.lancer(f"OCR document {document_id}" + (f" pages {pages}" if pages else ""), travail)
+
+
+# ---------------------------------------------------------------- questions que Dalila n'a pas su traiter
+TYPES_LIBELLES = {
+    "information_absente": ("Information absente", "bg-orange", "ajouter une connaissance, un synonyme ou une source"),
+    "document_manquant": ("Document manquant", "bg-red", "ajouter le PDF de la zone"),
+    "demande_non_satisfaite": ("Demande non satisfaite", "bg-azure", "besoin à remonter à l'AFI (la donnée existe)"),
+    "incompris": ("Visiteur perdu", "bg-yellow", "reformulation, synonyme ou réponse plus claire"),
+    "avis_negatif": ("Avis négatif", "bg-pink", "relire la réponse donnée"),
+    "hors_perimetre": ("Hors périmètre", "bg-secondary", "rien à faire (maths, météo…)"),
+}
+STATUTS_A_TRAITER = ("alerte", "rouvert", "nouveau", "en_cours")
+
+
+class VueQuestions(BaseView):
+    name, icon = "Questions à traiter", "fa-solid fa-circle-exclamation"
+
+    @expose("/questions", methods=["GET"])
+    async def liste(self, request: Request):
+        vue = request.query_params.get("vue", "a_traiter")
+        conditions = {"a_traiter": "statut IN ('alerte', 'rouvert', 'nouveau', 'en_cours') AND type <> 'hors_perimetre'",
+                      "resolues": "statut IN ('resolu', 'ignore')",
+                      "hors_perimetre": "type = 'hors_perimetre'"}.get(vue, "TRUE")
+        with connexion() as conn, conn.cursor() as cur:
+            cur.execute(f"""SELECT id, type, sujet, code_zone, gouvernorat, exemple, nb_questions, nb_personnes, statut,
+                                   derniere, resolution FROM dalila.signalement_groupes WHERE {conditions}
+                            ORDER BY (statut IN ('alerte', 'rouvert')) DESC, nb_personnes DESC, derniere DESC LIMIT 300""")
+            noms = [c.name for c in cur.description]
+            groupes = [dict(zip(noms, l)) for l in cur.fetchall()]
+        from donnees.signalements import a_traiter
+
+        return await rendre(self, request, "questions_liste.html", groupes=groupes, onglet=vue,
+                            types=TYPES_LIBELLES, compteurs=a_traiter())
+
+    @expose("/questions/{groupe_id:int}", methods=["GET", "POST"])
+    async def groupe(self, request: Request):
+        from donnees import signalements, synonymes
+
+        gid = int(request.path_params["groupe_id"])
+        message, replay = None, None
+        auteur = request.session.get("admin")
+        if request.method == "POST":
+            form = await request.form()
+            action = form.get("action")
+            if action == "connaissance" and form.get("question") and form.get("reponse"):
+                with connexion() as conn, conn.cursor() as cur:
+                    cur.execute("SELECT greatest(100000, coalesce(max(id), 0) + 1) FROM dalila.connaissances")
+                    (nouvel_id,) = cur.fetchone()
+                    cur.execute("""INSERT INTO dalila.connaissances (id, question, reponse, mots_cles, lang, actif, verrouille)
+                                   VALUES (%s, %s, %s, %s, 'fr', true, true)""",
+                                (nouvel_id, form["question"], form["reponse"], form.get("mots_cles") or None))
+                    cur.execute("UPDATE dalila.signalement_groupes SET statut = 'en_cours', resolution = %s WHERE id = %s",
+                                (f"connaissance #{nouvel_id} ajoutée", gid))
+                journaliser("connaissances", nouvel_id, "creation", apres=dict(form), auteur=auteur)
+                taches.demander_reindexation()
+                message = (f"Connaissance #{nouvel_id} ajoutée. L'index se met à jour (voir Pilotage) ; "
+                           "rejouez ensuite les questions pour vérifier.")
+            elif action == "synonyme" and form.get("forme") and form.get("terme"):
+                synonymes.ajouter(form["forme"], form["terme"], form.get("concept") or None, form.get("langue") or None)
+                with connexion() as conn:
+                    conn.execute("UPDATE dalila.signalement_groupes SET statut = 'en_cours', resolution = %s WHERE id = %s",
+                                 (f"synonyme « {form['forme']} » → « {form['terme']} »", gid))
+                journaliser("synonymes", form["forme"], "creation", apres=dict(form), auteur=auteur)
+                message = f"Synonyme « {form['forme']} » → « {form['terme']} » ajouté. Rejouez les questions pour vérifier."
+            elif action == "rejouer":
+                replay = await run_in_threadpool(signalements.rejouer, gid)
+                ok = sum(r["verdict"] == "pertinent" for r in replay)
+                message = f"{ok} question(s) sur {len(replay)} trouvent maintenant une source pertinente."
+            elif action == "resolu":
+                ids = [int(x) for x in form.getlist("attendu") if str(x).isdigit()]
+                signalements.resoudre(gid, form.get("resolution") or "résolu dans l'admin",
+                                      attendu={"chunk_ids": ids} if ids else None)
+                journaliser("signalement_groupes", gid, "resolution", apres=dict(form), auteur=auteur)
+                message = "Groupe résolu." + (" Ses questions sont ajoutées aux tests de non-régression." if ids else "")
+            elif action in ("ignorer", "hors_perimetre"):
+                with connexion() as conn:
+                    if action == "hors_perimetre":
+                        conn.execute("UPDATE dalila.signalement_groupes SET type = 'hors_perimetre' WHERE id = %s", (gid,))
+                signalements.resoudre(gid, form.get("resolution") or ("hors périmètre" if action == "hors_perimetre" else "ignoré"),
+                                      statut="ignore")
+                journaliser("signalement_groupes", gid, action, auteur=auteur)
+                message = "Groupe classé."
+            elif action == "rouvrir":
+                with connexion() as conn:
+                    conn.execute("UPDATE dalila.signalement_groupes SET statut = 'nouveau', resolu_le = NULL WHERE id = %s", (gid,))
+                message = "Groupe rouvert."
+        with connexion() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT id, type, sujet, code_zone, gouvernorat, exemple, nb_questions, nb_personnes, statut,
+                                  resolution, premiere, derniere FROM dalila.signalement_groupes WHERE id = %s""", (gid,))
+            ligne = cur.fetchone()
+            if ligne is None:
+                return RedirectResponse("/admin/questions", status_code=303)
+            g = dict(zip([c.name for c in cur.description], ligne))
+            cur.execute("""SELECT question, question_fr, lang, confiance, passages, details, cree
+                           FROM dalila.signalements WHERE groupe_id = %s ORDER BY cree DESC LIMIT 100""", (gid,))
+            questions = [dict(zip([c.name for c in cur.description], l)) for l in cur.fetchall()]
+            ids = sorted({p["id"] for q in questions for p in (q["passages"] or []) if p.get("id")})
+            cur.execute("""SELECT id, origine, origine_id, page_debut, titre FROM dalila.chunks WHERE id = ANY(%s)""", (ids,))
+            liens = {}
+            for cid, origine, oid, page, titre in cur.fetchall():
+                if origine == "cahier_charges":
+                    liens[cid] = f"/admin/pdf/{oid}/page/{page}"
+                elif origine == "connaissance":
+                    liens[cid] = f"/admin/connaissance/edit/{oid}"
+            cur.execute("""SELECT id, nom_original, fichier FROM dalila.documents
+                           WHERE code_zone = %s AND statut = 'fichier_absent'""", (g["code_zone"],))
+            absents = [dict(zip(["id", "nom", "fichier"], l)) for l in cur.fetchall()]
+        return await rendre(self, request, "question_groupe.html", g=g, questions=questions, liens=liens,
+                            absents=absents, types=TYPES_LIBELLES, message=message, replay=replay)
 
 
 class VuePdf(BaseView):
@@ -485,7 +598,7 @@ moteur_sql = create_engine(url_sqlalchemy(), pool_pre_ping=True)
 admin = Admin(app, moteur_sql, title="Dalila · Admin", base_url="/admin", templates_dir=str(ICI / "gabarits"),
               authentication_backend=Authentification(secret_key=os.environ.get("ADMIN_SECRET", "a-changer")))
 
-for vue in (VuePilotage, VuePdf, VueZone, VueLot, VueCode, VueGouvernorat, VueCommodite, VueService,
+for vue in (VuePilotage, VueQuestions, VuePdf, VueZone, VueLot, VueCode, VueGouvernorat, VueCommodite, VueService,
             VueConnaissance, VueSource, VueRegle, VuePage, VueChunk, VueJournal):
     admin.add_view(vue)
 
