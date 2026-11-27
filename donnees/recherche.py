@@ -131,8 +131,10 @@ def elargir(question_fr: str, question_originale: str | None = None) -> str:
             "SELECT forme, terme FROM dalila.synonymes WHERE actif").fetchall()
     except Exception:  # noqa: BLE001 - table absente : pas d'élargissement
         return question_fr
-    ajouts = {terme for forme, terme in lignes
-              if re.search(r"(?<![\w])" + re.escape(forme.lower()) + r"(?![\w])", texte)}
+    deja = set(re.findall(r"\w+", question_fr.lower()))
+    ajouts = {mot for forme, terme in lignes
+              if re.search(r"(?<![\w])" + re.escape(forme.lower()) + r"(?![\w])", texte)
+              for mot in terme.split() if mot.lower() not in deja}   # rien de ce qui est déjà dans la question
     return question_fr + (" " + " ".join(sorted(ajouts)) if ajouts else "")
 
 

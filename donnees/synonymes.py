@@ -17,7 +17,7 @@ from donnees.reglages import RACINE, connexion
 
 # concept de l'ontologie → mots des cahiers des charges et de la FAQ (en français)
 TERMES = {
-    "Lot": "lot terrain", "Prix": "prix", "Surface": "superficie", "Lieu": "zone industrielle",
+    "Lot": "lot terrain", "Prix": "prix", "Surface": "superficie",
     "Projet": "projet", "Incitation": "incitations avantages", "Financement": "financement",
     "Commodite:Port": "port", "Commodite:Aeroport": "aéroport", "Commodite:Electricite": "électricité",
     "Commodite:Eau": "eau", "Commodite:Gaz": "gaz", "Commodite:Gare": "gare",
@@ -31,13 +31,14 @@ MOTS_OUTILS = {"Vouloir", "Chercher", "Combien", "Ou"}
 
 
 def terme_de(concept: str) -> str | None:
-    if concept in MOTS_OUTILS:
+    """Les lieux sont reconnus à part (signalements.lieu_de) : pas de synonyme pour eux."""
+    if concept in MOTS_OUTILS or concept.startswith("Lieu"):
         return None
     if concept in TERMES:
         return TERMES[concept]
     famille, _, nom = concept.partition(":")
-    if famille in ("Lieu", "Organisme") and nom:
-        return nom          # Lieu:Sfax → Sfax ; Organisme:APII → APII
+    if famille == "Organisme" and nom:
+        return nom          # Organisme:APII → APII
     return None
 
 
@@ -51,7 +52,8 @@ def importer_lexique(fichier: Path | None = None) -> int:
         for ligne in csv.DictReader(f):
             terme = terme_de(ligne.get("concept", ""))
             forme = (ligne.get("forme") or "").strip()
-            if not terme or not forme or forme.lower() == terme.lower():
+            # une forme française n'apprend rien à une recherche faite en français
+            if not terme or not forme or forme.lower() == terme.lower() or ligne.get("dialecte") == "fr":
                 continue
             cur.execute("""INSERT INTO dalila.synonymes (forme, terme, concept, langue, origine)
                            VALUES (%s, %s, %s, %s, 'lexique_p1') ON CONFLICT (forme, terme) DO NOTHING""",
