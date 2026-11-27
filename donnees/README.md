@@ -34,6 +34,146 @@ python -m donnees.recherche "hauteur maximale des constructions" --zone 932119
 - Une correction faite dans un admin reste sur ce PC. Pour la partager : `partager_base.ps1 exporter`,
   puis commit de `donnees/base/dalila_base.dump`.
 
+## La couche P2 en un coup d'œil (branche `p2`)
+
+P2 est la **couche données** de Dalila. Elle ne parle jamais à l'utilisateur : elle garde ce que
+Dalila sait et le rend à l'agent (P3) sous deux formes, des **vues SQL** pour les faits chiffrés
+(zones, lots, prix) et des **fonctions Python** pour les textes (cahiers des charges, FAQ, pages web).
+
+```
+                 ENTRÉES                                   P2 (ce dépôt)                                SORTIES (lues par P3)
+afi.sql (dump MySQL de l'AFI) ─┐                                                              ┌─ vues SQL dalila.v_zones, dalila.v_lots
+61 cahiers des charges (PDF) ──┼─► Postgres 17 + pgvector (Docker) ─► schéma dalila ──────────┼─ rechercher_documents(question_fr, …)
+corrections dans l'admin ──────┘    OCR · découpage · vecteurs bge-m3 · règles par zone       └─ regles_zone(code_zone, …)
+```
+
+### Ce qui tourne, et où
+
+| Élément | Où | Rôle |
+|---|---|---|
+| PostgreSQL 17 + pgvector | conteneur Docker `dalila-postgres`, port 5432 | toutes les données, y compris les vecteurs (1 024 dimensions, index HNSW) |
+| Code Python `donnees/` | sur le PC (pas dans Docker) | import, OCR, découpage, vecteurs, recherche |
+| Admin `admin/` (FastAPI + SQLAdmin) | sur le PC, port 8001 | corriger les données et les pages OCR, gérer les PDF |
+| Modèles bge-m3 et bge-reranker-v2-m3 | dossier `HF_HOME`, téléchargés au premier appel | transforment la question en vecteur et reclassent les résultats |
+
+Connexion à la base (valeurs de `.env`) : `postgresql://dalila:dalila@127.0.0.1:5432/dalila`, schéma `dalila`.
+En Python : `from donnees.reglages import connexion` (psycopg 3, pgvector déjà enregistré).
+
+### Contenu de la base (schéma `dalila`)
+
+| Table / vue | Lignes | Contenu |
+|---|---|---|
+| `v_zones` | 185 | zone, gouvernorat, superficies, prix/m², `visible_carte`, `nb_lots`, `nb_lots_disponibles`, `plus_grand_lot_disponible_m2`, `cahier_charges_url` |
+| `v_lots` | 6 579 | lot, zone, superficie, étape, `disponible`, `statut_inconnu` |
+| `gouvernorats` | 24 | noms français et arabes (déduits des zones, `a_verifier`) |
+| `commodites`, `services_proximite` | — | ports, aéroports, services autour de chaque zone, avec distance |
+| `connaissances` | 85 | FAQ de l'AFI |
+| `chunks` | 5 709 | passages indexés : 60 cahiers des charges, FAQ, 150 pages web, 185 fiches de zone |
+| `regles_zone` | 2 714 (60 zones) | COS, CUF, hauteur, retraits, clôtures, superficie minimale, espaces verts, stationnement, activités autorisées / interdites : **phrase exacte + page** |
+| `documents`, `pages` | 106 / 2 135 | PDF et texte OCR page par page (avec la confiance) |
+
+Aucune colonne ne contient de nom de promoteur (le test `test_aucun_promoteur_dans_dalila` le vérifie).
+
+### Entrées et sorties de chaque fonction
+
+**`rechercher_documents`** : les passages qui répondent à une question.
+
+```python
+from donnees.recherche import rechercher_documents
+rechercher_documents(
+    question_fr="hauteur maximale des constructions",   # ENTRÉE : question en français (fournie par P1)
+    question_originale="chnowa el 3olou el maximum",    # optionnel : message d'origine (rattrape une mauvaise traduction)
+    code_zone=931101,                                   # optionnel : priorité aux passages de cette zone
+    k=5,                                                # nombre de résultats (défaut config : 5)
+    reranker=None)                                      # None = config (auto : seulement si GPU), True, False
+```
+Sortie : une liste triée du meilleur au moins bon.
+```json
+[{"texte": "## Article 11 : Hauteur maximale des constructions\nLa hauteur des constructions … ne pourra excéder 15 mètres …",
+  "texte_fr": "… (traduction si le passage n'est pas en français)",
+  "citation": "CC-Gabes-2005.pdf — Article 11 : Hauteur maximale des constructions (p. 34)",
+  "url": "https://www.afi.nat.tn/wp-content/uploads/2023/12/CC-Gabes-2005.pdf",
+  "origine": "cahier_charges", "code_zone": 931101, "page_debut": 34, "page_fin": 34, "score": 0.08}]
+```
+`origine` vaut `cahier_charges`, `connaissance` (FAQ), `source_web` ou `fiche_zone`. Les chiffres se citent
+depuis `texte` (l'original), jamais depuis `texte_fr`.
+
+**`regles_zone`** : les règles d'urbanisme d'une zone, sans recherche.
+
+```python
+from donnees.recherche import regles_zone
+regles_zone(931101, regles=["hauteur_max", "cos"])   # regles=None : toutes
+```
+```json
+[{"regle": "hauteur_max", "page": 34, "valide": false,
+  "valeur": "La hauteur des constructions édifiées sur une propriété ne pourra excéder 15 mètres …",
+  "extrait": "[CHAPITRE II REGLEMENT D'URBANISME APPLICABLE A LA ZONE A › Article 11 : Hauteur maximale …] …",
+  "nom_original": "CC-Gabes-2005.pdf", "url_publique": "https://www.afi.nat.tn/…/CC-Gabes-2005.pdf"}]
+```
+Une zone peut avoir plusieurs sous-zones avec des valeurs différentes : l'agent cite la phrase et sa
+sous-zone (`extrait`), il ne la résume pas en un seul chiffre. `valide = true` quand un humain l'a validée dans l'admin.
+
+**Vues SQL** : les faits chiffrés.
+
+```sql
+-- zones visibles d'un gouvernorat, avec leurs lots disponibles
+SELECT code_zone, nom_fr, prix_m2, nb_lots_disponibles, plus_grand_lot_disponible_m2, cahier_charges_url
+FROM dalila.v_zones WHERE visible_carte AND gouvernorat = 'Sfax' ORDER BY prix_m2;
+
+-- lots disponibles d'au moins 2 000 m² dans une zone
+SELECT numero, superficie_m2 FROM dalila.v_lots
+WHERE code_zone = 931500 AND disponible AND superficie_m2 >= 2000 ORDER BY superficie_m2;
+```
+
+### Brancher les autres couches
+
+**P1 (langue)** → P2 : P1 transforme le message (darija, arabizi, arabe, anglais…) en `question_fr`,
+en gardant tels quels les noms de zones, les codes et les chiffres. P3 passe `question_fr` **et** le
+message d'origine à `rechercher_documents`.
+
+**P3 (agent)** → P2 : sur la branche `p3-agent`, `agent/outils.py` lit encore des CSV (`donnees/csv/*.csv`).
+Pour passer sur la base, chaque outil devient une requête sur les vues :
+
+| Outil P3 | À lire dans P2 |
+|---|---|
+| `rechercher_zones(gouvernorat, surface_min, prix_max, dev_regional, commodite)` | `v_zones` (`WHERE visible_carte`), `commodites`, `services_proximite` ; `surface_min` : `plus_grand_lot_disponible_m2 >= …` |
+| `lister_lots(zone_id, …)` | `v_lots WHERE code_zone = … AND disponible` |
+| `details_zone(zone_id)` | `v_zones`, `commodites`, `services_proximite`, `regles_zone(code_zone)` |
+| `service_afi(nom)`, `contact_afi()` | `connaissances`, ou `rechercher_documents(…, origines=["connaissance"])` |
+| *(nouveau)* questions sur les règles, les démarches, les avantages | `rechercher_documents(question_fr, question_originale, code_zone)` |
+
+Trois points à corriger côté P3, sinon l'agent se trompe :
+1. **Disponibilité.** `lots.etats_disponibles` (filtre sur `LOT_ETAT`) est faux : `LOT_ETAT` n'est pas la
+   disponibilité, et une liste vide laisse passer tous les lots. Utiliser `v_lots.disponible`
+   (= `LOT_ETAPE` 1, vérifié lot par lot sur 13 zones avec les réponses du chatbot AFI). Si
+   `statut_inconnu`, répondre « à confirmer auprès de l'AFI ».
+2. **Zones cachées.** Filtrer `visible_carte = true` pour lister ou compter : les 135 zones cachées
+   recoupent les visibles (« Gabes III » est dans « Gabes I & II & III »).
+3. **Gouvernorats.** La table `dalila.gouvernorats` remplace le dictionnaire écrit dans `outils.py`.
+
+`config.yaml` : la branche `p3-agent` a encore `base` en MySQL (port 3306) et `chemins.ocr: donnees/ocr`.
+Au moment de fusionner, garder les sections `base`, `chemins`, `ocr`, `recherche` et `admin` de `p2`.
+
+**P4 (widget)** : rien à lire directement. Les liens `[[PDF:url:libellé]]` que l'agent envoie viennent de
+`url` / `url_publique` / `cahier_charges_url` : ce sont les adresses publiques de www.afi.nat.tn, qui s'ouvrent.
+
+### Utiliser l'admin
+
+`uvicorn admin.app:app --port 8001`, puis http://localhost:8001/admin (identifiants `ADMIN_USER` / `ADMIN_PASSWORD` de `.env`).
+
+| Menu | Ce qu'on y fait |
+|---|---|
+| Pilotage | chiffres clés (pages à vérifier, passages sans vecteur…), actions (réimporter afi.sql, refaire l'index), tâches en cours |
+| Recherche | poser une question comme l'agent et voir les passages renvoyés |
+| PDF & OCR | ajouter ou remplacer un PDF ; ouvrir une page : image à gauche, texte à droite ; corriger, valider, refaire l'OCR |
+| Zones, Lots, Codes, Commodités, Services | modifier les données AFI ; une ligne modifiée est **verrouillée** (un nouvel import d'afi.sql ne l'écrase pas) |
+| FAQ, Pages web, Règles, Passages | relire et corriger les textes ; valider les règles d'une zone |
+| Journal | qui a changé quoi (avant / après) |
+
+Toute modification relance seule la mise à jour de l'index (seuls les passages changés sont recalculés).
+L'OCR lancé depuis l'admin tourne sur le PC (environ 1 à 2 min par page) : pratique pour quelques pages ;
+pour un gros lot, passer par Kaggle (voir plus bas).
+
 ## Reconstruire tout depuis zéro (une fois)
 
 ```powershell
@@ -58,7 +198,7 @@ python -m donnees.pipeline tout
 Fini quand `python -m donnees.pipeline verifier` montre 185 zones, 6579 lots, 0 colonne promoteur,
 et `pytest tests/test_donnees.py` passe.
 
-## OCR des cahiers des charges (23 PDF, ~870 pages scannées)
+## OCR des cahiers des charges (60 PDF, 2 135 pages scannées)
 
 Moteur : **PaddleOCR 3 / PP-StructureV3** (mise en page + tableaux en Markdown, français et arabe).
 
@@ -88,26 +228,32 @@ Une page avec une confiance < `ocr.seuil_confiance` (0,85) passe en **à vérifi
 
 ## OCR et vecteurs sur le GPU de Kaggle (ce qui a été fait le 27/11)
 
+Deux passages : les 23 PDF fournis (876 pages, ~30 min), puis les 37 cahiers récupérés sur
+www.afi.nat.tn (1 259 pages, confiance moyenne 0,939) avec `preparer_kaggle.py --nouveaux`.
+Le compte Kaggle utilisé vient de `KAGGLE_USERNAME` (`.env`).
+
 Le PC (8 Go, pas de GPU utile) mettait 60 s par page et ne pouvait pas charger PP-StructureV3.
 Tout le calcul lourd a donc tourné sur Kaggle (dataset privé, GPU T4) :
 
 ```powershell
-python donnees/ocr/kaggle/preparer_kaggle.py                      # PDF + code -> dataset privé dalila-ocr
+python donnees/ocr/kaggle/preparer_kaggle.py --nouveaux          # PDF sans OCR + code -> dataset privé dalila-ocr
 # notebook donnees/ocr/kaggle/ocr_kaggle.ipynb (venv uv, PP-StructureV3) : 876 pages en ~30 min
 powershell -ExecutionPolicy Bypass -File donnees\ocr\kaggle\finir_kaggle.ps1   # attend, télécharge, charge la base
 python -m donnees.vecteurs_kaggle exporter                        # passages -> dataset privé dalila-passages
-# notebook dalila-embed-gpu : vecteurs bge-m3 en 3 min
+# notebook donnees/ocr/kaggle/embed_kaggle.ipynb (dalila-embed-gpu) : vecteurs bge-m3 en 3 min
 python -m donnees.vecteurs_kaggle importer donnees/sortie_ocr/kaggle/embed_output/vecteurs.npz
 ```
 
 ## Partager la base avec l'équipe (sans refaire OCR ni vecteurs)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 exporter            # -> donnees\sortie_ocr\dalila_base.dump (13 Mo)
-# chez le coéquipier : docker compose up -d, puis
-powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 importer C:\...\dalila_base.dump
+powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 exporter   # -> donneesase\dalila_base.dump (28 Mo)
+git add donnees/base/dalila_base.dump ; git commit -m "base : …" ; git push   # dépôt privé
+# chez le coéquipier : git pull, docker compose up -d, puis
+powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 importer
 ```
-Le fichier ne contient que le schéma `dalila` (aucun promoteur) ; il s'envoie en privé, jamais dans Git.
+Le fichier ne contient que le schéma `dalila` (aucun nom de promoteur). Il va dans le dépôt
+**privé** ; ne jamais le publier ailleurs (données de l'AFI).
 
 ## Règles par zone (B1)
 
@@ -118,8 +264,15 @@ L'agent les lit avec `donnees.recherche.regles_zone(code_zone)` ; l'admin permet
 
 ## Qualité
 
-`python mesures/eval_recherche.py` : 12/12 questions test (fr, darija, arabe, anglais, allemand)
-trouvent la bonne source, toutes en 1re position.
+`python mesures/eval_recherche.py` → `mesures/eval_recherche.md` : 20 questions (fr, darija, arabe,
+anglais, allemand ; 8 reformulées sans les mots du document), avec et sans reranker.
+
+| Mode | Bonne source dans les 5 premiers | En 1re position | MRR | Temps sur un PC sans GPU |
+|---|---|---|---|---|
+| Fusion RRF seule | 19/20 | 17/20 | 0,870 | < 1 s |
+| RRF + bge-reranker-v2-m3 | 20/20 | 19/20 | 0,975 | 11-19 s (moins d'1 s sur GPU) |
+
+D'où `recherche.reranker_actif: auto` dans `config.yaml` : le reranker s'active seul s'il y a un GPU.
 
 PP-StructureV3 écrit les tableaux en HTML (`<table><tr><td>…`) et laisse des balises d'images :
 `decoupage.html_vers_markdown` les convertit en tableaux Markdown avant le découpage (aucune balise
