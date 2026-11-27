@@ -56,3 +56,10 @@ signalements:                   # questions que Dalila n'a pas su traiter → ad
   webhook:                      # facultatif : URL Teams / Discord / Slack prévenue à chaque alerte
 
 langues: [tn, fr, en, ar, dz, ly, de, tr]
+
+redaction:
+  # Modèle Ollama qui écrit les réponses en dialecte (tn, dz, ly), en lettres arabes ou en
+  # arabizi selon la question. Candidats du cahier des charges : ESPRIT-Derja-Qwen3-8B-v2,
+  # Labess-7b-chat. Vide = aucun : arabe standard si la question est en lettres arabes,
+  # français si elle est en arabizi (le tunisien de qwen2.5:7b est illisible).
+  modele_dialecte:

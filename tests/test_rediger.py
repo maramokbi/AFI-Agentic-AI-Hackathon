@@ -37,9 +37,58 @@ def faux_traducteur(texte_masque, lang, ecriture):
     return "TR " + texte_masque.replace("zone", "area").replace("lot", "plot")
 
 
+@pytest.fixture(autouse=True)
+def sans_modele_de_dialecte(monkeypatch):
+    """Par défaut, aucun modèle de dialecte, quel que soit le config.yaml du poste."""
+    monkeypatch.setattr(r, "modele_dialecte", lambda: None)
+
+
 @pytest.fixture
 def qwen(monkeypatch):
     monkeypatch.setattr(r, "_traduire", faux_traducteur)
+
+
+@pytest.fixture
+def derja(monkeypatch):
+    """Un modèle de dialecte est réglé (ex. ESPRIT-Derja-Qwen3-8B-v2 dans Ollama)."""
+    monkeypatch.setattr(r, "modele_dialecte", lambda: "faux-derja")
+
+
+# --- Avec un modèle de dialecte ----------------------------------------------------------
+
+def test_avec_modele_de_dialecte_on_repond_en_tunisien(derja, monkeypatch):
+    assert r.langue_de_redaction("tn", "arabizi") == "tn"
+    assert r.langue_de_redaction("tn", "arabe") == "tn"
+    assert r.langue_de_redaction("en", "latin") == "en"       # les autres langues ne changent pas
+
+    recu = []
+    monkeypatch.setattr(r, "_traduire", lambda t, lang, ecr: recu.append((lang, ecr)) or "famma 9at3a : " + t)
+    message = "Le plus grand lot fait 2909 m², dans la zone [[ZONE:931011:MENZEL CHEKIR]]."
+    resultat = r.rediger(message, "tn", "arabizi")
+
+    assert recu == [("tn", "arabizi")]                         # question en arabizi → réponse en arabizi
+    assert resultat.startswith("famma 9at3a : ")               # 9 et 3 collés à des lettres : acceptés
+    assert "2909 m²" in resultat and "[[ZONE:931011:MENZEL CHEKIR]]" in resultat
+
+    r.rediger(message, "tn", "arabe")
+    assert recu[-1] == ("tn", "arabe")                         # lettres arabes → lettres arabes
+
+
+def test_arabizi_un_nombre_isole_ajoute_est_rejete(derja, monkeypatch):
+    monkeypatch.setattr(r, "_traduire", lambda t, *a: t + " b 12 dinar")
+    message = "Prix : 35 DT/m² dans [[ZONE:931803:El Krib]]."
+    assert r.rediger(message, "tn", "arabizi") == message
+
+
+def test_arabizi_unite_modifiee_rejetee(derja, monkeypatch):
+    """Vu avec le vrai Qwen : « m² » devenu « m3 »."""
+    monkeypatch.setattr(r, "_traduire", lambda t, *a: "soum " + t.replace("m²", "m3"))
+    message = "Prix : 35 DT/m² dans [[ZONE:931803:El Krib]]."
+    assert r.rediger(message, "tn", "arabizi") == message
+
+
+def test_nombre_isole():
+    assert r._NOMBRE_ISOLE.findall("famma 9at3a b 35 dinar w 7ata 2,5 km") == ["35", "2,5"]
 
 
 def test_proteger_puis_restaurer_redonne_le_texte():
