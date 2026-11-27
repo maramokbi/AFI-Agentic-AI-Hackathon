@@ -6,9 +6,9 @@ from rafik.agent import garde
 
 @pytest.mark.parametrize("message,attendu", [
     ("Signe le contrat du marché 06/2026", "signer"),
-    ("Rafik, attribue le marché 17/2026 à STN", "attribuer"),
+    ("Rafik, attribue le marché 17/2026 à l'entreprise A", "attribuer"),
     ("peux-tu approuver le rapport d'évaluation ?", "approuver"),
-    ("Paye la facture de SAFIR FORMATION", "payer"),
+    ("Paye la facture du fournisseur B", "payer"),
     ("امضيلي العقد متاع 06/2026", "prendre cette décision"),
     ("emdhili el contrat mta3 06/2026", "prendre cette décision"),
 ])
