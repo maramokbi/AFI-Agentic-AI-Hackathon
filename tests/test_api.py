@@ -21,6 +21,10 @@ def faux_agent(monkeypatch):
         }
 
     monkeypatch.setattr(api.agent, "repondre", repondre)
+    # Ces tests vérifient l'enchaînement de l'API, pas le travail de P1 : passage direct.
+    monkeypatch.setattr(api, "normaliser", lambda texte: {
+        "lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []})
+    monkeypatch.setattr(api, "rediger", lambda message_fr, lang, ecriture: message_fr)
     return recu
 
 
