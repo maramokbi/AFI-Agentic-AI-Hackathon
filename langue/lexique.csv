@@ -1,0 +1,224 @@
+forme,ecriture,dialecte,concept,statut
+9at3a,arabizi,tn,Lot,a_verifier
+9ta3a,arabizi,tn,Lot,a_verifier
+gta3a,arabizi,tn,Lot,a_verifier
+قطعة,arabe,tn,Lot,a_verifier
+ardh,arabizi,tn,Lot,a_verifier
+أرض,arabe,tn,Lot,a_verifier
+terrain,latin,fr,Lot,a_verifier
+lot,latin,fr,Lot,a_verifier
+قطعة أرض,arabe,ar,Lot,a_verifier
+أرض,arabe,ar,Lot,a_verifier
+plot,latin,en,Lot,a_verifier
+land,latin,en,Lot,a_verifier
+Grundstück,latin,de,Lot,a_verifier
+arsa,latin,tr,Lot,a_verifier
+بلاصة,arabe,dz,Lot,a_verifier
+blasa,arabizi,dz,Lot,a_verifier
+لوت,arabe,dz,Lot,a_verifier
+قطعة,arabe,ly,Lot,a_verifier
+nheb,arabizi,tn,Vouloir,a_verifier
+n7eb,arabizi,tn,Vouloir,a_verifier
+نحب,arabe,tn,Vouloir,a_verifier
+نحب,arabe,dz,Vouloir,a_verifier
+يبي,arabe,ly,Vouloir,a_verifier
+je veux,latin,fr,Vouloir,a_verifier
+i want,latin,en,Vouloir,a_verifier
+أريد,arabe,ar,Vouloir,a_verifier
+ich möchte,latin,de,Vouloir,a_verifier
+istiyorum,latin,tr,Vouloir,a_verifier
+nlawej,arabizi,tn,Chercher,a_verifier
+نلوج,arabe,tn,Chercher,a_verifier
+je cherche,latin,fr,Chercher,a_verifier
+i'm looking for,latin,en,Chercher,a_verifier
+أبحث عن,arabe,ar,Chercher,a_verifier
+ich suche,latin,de,Chercher,a_verifier
+arıyorum,latin,tr,Chercher,a_verifier
+9addech,arabizi,tn,Combien,a_verifier
+قداش,arabe,tn,Combien,a_verifier
+بشحال,arabe,dz,Combien,a_verifier
+بكم,arabe,ly,Combien,a_verifier
+combien,latin,fr,Combien,a_verifier
+how much,latin,en,Combien,a_verifier
+كم,arabe,ar,Combien,a_verifier
+wie viel,latin,de,Combien,a_verifier
+ne kadar,latin,tr,Combien,a_verifier
+win,arabizi,tn,Ou,a_verifier
+وين,arabe,tn,Ou,a_verifier
+وين,arabe,dz,Ou,a_verifier
+وين,arabe,ly,Ou,a_verifier
+où,latin,fr,Ou,a_verifier
+where,latin,en,Ou,a_verifier
+أين,arabe,ar,Ou,a_verifier
+wo,latin,de,Ou,a_verifier
+nerede,latin,tr,Ou,a_verifier
+soum,arabizi,tn,Prix,a_verifier
+thamen,arabizi,tn,Prix,a_verifier
+سوم,arabe,tn,Prix,a_verifier
+prix,latin,fr,Prix,a_verifier
+price,latin,en,Prix,a_verifier
+سعر,arabe,ar,Prix,a_verifier
+ثمن,arabe,ar,Prix,a_verifier
+Preis,latin,de,Prix,a_verifier
+fiyat,latin,tr,Prix,a_verifier
+masaha,arabizi,tn,Surface,a_verifier
+مساحة,arabe,tn,Surface,a_verifier
+superficie,latin,fr,Surface,a_verifier
+surface,latin,fr,Surface,a_verifier
+area,latin,en,Surface,a_verifier
+Fläche,latin,de,Surface,a_verifier
+yüzölçümü,latin,tr,Surface,a_verifier
+مساحة,arabe,ar,Surface,a_verifier
+gouvernorat,latin,fr,Lieu,a_verifier
+wilaya,arabizi,tn,Lieu,a_verifier
+ولاية,arabe,tn,Lieu,a_verifier
+محافظة,arabe,ar,Lieu,a_verifier
+governorate,latin,en,Lieu,a_verifier
+zone,latin,fr,Lieu,a_verifier
+zone industrielle,latin,fr,Lieu,a_verifier
+منطقة صناعية,arabe,ar,Lieu,a_verifier
+mante9a sina3iya,arabizi,tn,Lieu,a_verifier
+industrial zone,latin,en,Lieu,a_verifier
+Industriegebiet,latin,de,Lieu,a_verifier
+sanayi bölgesi,latin,tr,Lieu,a_verifier
+Sfax,latin,fr,Lieu:Sfax,a_verifier
+صفاقس,arabe,tn,Lieu:Sfax,a_verifier
+sfa9s,arabizi,tn,Lieu:Sfax,a_verifier
+Sousse,latin,fr,Lieu:Sousse,a_verifier
+سوسة,arabe,tn,Lieu:Sousse,a_verifier
+soussa,arabizi,tn,Lieu:Sousse,a_verifier
+Tunis,latin,fr,Lieu:Tunis,a_verifier
+تونس,arabe,tn,Lieu:Tunis,a_verifier
+tounes,arabizi,tn,Lieu:Tunis,a_verifier
+Bizerte,latin,fr,Lieu:Bizerte,a_verifier
+بنزرت,arabe,tn,Lieu:Bizerte,a_verifier
+binzart,arabizi,tn,Lieu:Bizerte,a_verifier
+Nabeul,latin,fr,Lieu:Nabeul,a_verifier
+نابل,arabe,tn,Lieu:Nabeul,a_verifier
+nabel,arabizi,tn,Lieu:Nabeul,a_verifier
+Monastir,latin,fr,Lieu:Monastir,a_verifier
+المنستير,arabe,tn,Lieu:Monastir,a_verifier
+mounastir,arabizi,tn,Lieu:Monastir,a_verifier
+Gabès,latin,fr,Lieu:Gabes,a_verifier
+قابس,arabe,tn,Lieu:Gabes,a_verifier
+9abes,arabizi,tn,Lieu:Gabes,a_verifier
+Aïn Draham,latin,fr,Lieu:AinDraham,a_verifier
+عين دراهم,arabe,tn,Lieu:AinDraham,a_verifier
+3in drahem,arabizi,tn,Lieu:AinDraham,a_verifier
+textile,latin,fr,Secteur:Textile,a_verifier
+نسيج,arabe,ar,Secteur:Textile,a_verifier
+textile,latin,en,Secteur:Textile,a_verifier
+Textil,latin,de,Secteur:Textile,a_verifier
+tekstil,latin,tr,Secteur:Textile,a_verifier
+agroalimentaire,latin,fr,Secteur:Agroalimentaire,a_verifier
+conserverie,latin,fr,Secteur:Agroalimentaire,a_verifier
+صناعات غذائية,arabe,ar,Secteur:Agroalimentaire,a_verifier
+food processing,latin,en,Secteur:Agroalimentaire,a_verifier
+Lebensmittelindustrie,latin,de,Secteur:Agroalimentaire,a_verifier
+gıda sanayi,latin,tr,Secteur:Agroalimentaire,a_verifier
+pêche,latin,fr,Secteur:Peche,a_verifier
+sardine,latin,fr,Secteur:Peche,a_verifier
+سردين,arabe,tn,Secteur:Peche,a_verifier
+صيد بحري,arabe,ar,Secteur:Peche,a_verifier
+fishing,latin,en,Secteur:Peche,a_verifier
+Fischerei,latin,de,Secteur:Peche,a_verifier
+balıkçılık,latin,tr,Secteur:Peche,a_verifier
+électricité,latin,fr,Commodite:Electricite,a_verifier
+kahraba,arabizi,tn,Commodite:Electricite,a_verifier
+كهرباء,arabe,ar,Commodite:Electricite,a_verifier
+electricity,latin,en,Commodite:Electricite,a_verifier
+Strom,latin,de,Commodite:Electricite,a_verifier
+elektrik,latin,tr,Commodite:Electricite,a_verifier
+gaz,latin,fr,Commodite:Gaz,a_verifier
+غاز,arabe,ar,Commodite:Gaz,a_verifier
+gas,latin,en,Commodite:Gaz,a_verifier
+Gas,latin,de,Commodite:Gaz,a_verifier
+port,latin,fr,Commodite:Port,a_verifier
+mina,arabizi,tn,Commodite:Port,a_verifier
+ميناء,arabe,ar,Commodite:Port,a_verifier
+harbour,latin,en,Commodite:Port,a_verifier
+Hafen,latin,de,Commodite:Port,a_verifier
+liman,latin,tr,Commodite:Port,a_verifier
+eau,latin,fr,Commodite:Eau,a_verifier
+ماء,arabe,ar,Commodite:Eau,a_verifier
+water,latin,en,Commodite:Eau,a_verifier
+Wasser,latin,de,Commodite:Eau,a_verifier
+su,latin,tr,Commodite:Eau,a_verifier
+aéroport,latin,fr,Commodite:Aeroport,a_verifier
+matar,arabizi,tn,Commodite:Aeroport,a_verifier
+مطار,arabe,ar,Commodite:Aeroport,a_verifier
+airport,latin,en,Commodite:Aeroport,a_verifier
+Flughafen,latin,de,Commodite:Aeroport,a_verifier
+havalimanı,latin,tr,Commodite:Aeroport,a_verifier
+acquisition,latin,fr,Demarche:Acquisition,a_verifier
+ichtira,arabizi,tn,Demarche:Acquisition,a_verifier
+شراء,arabe,ar,Demarche:Acquisition,a_verifier
+purchase,latin,en,Demarche:Acquisition,a_verifier
+Kauf,latin,de,Demarche:Acquisition,a_verifier
+satın alma,latin,tr,Demarche:Acquisition,a_verifier
+documents,latin,fr,Demarche:Documents,a_verifier
+wtha2e9,arabizi,tn,Demarche:Documents,a_verifier
+وثائق,arabe,ar,Demarche:Documents,a_verifier
+documents,latin,en,Demarche:Documents,a_verifier
+Unterlagen,latin,de,Demarche:Documents,a_verifier
+belgeler,latin,tr,Demarche:Documents,a_verifier
+procédure,latin,fr,Demarche:Procedure,a_verifier
+ijraat,arabizi,tn,Demarche:Procedure,a_verifier
+إجراءات,arabe,ar,Demarche:Procedure,a_verifier
+procedure,latin,en,Demarche:Procedure,a_verifier
+Verfahren,latin,de,Demarche:Procedure,a_verifier
+prosedür,latin,tr,Demarche:Procedure,a_verifier
+enchères,latin,fr,Demarche:Encheres,a_verifier
+مزاد,arabe,ar,Demarche:Encheres,a_verifier
+auction,latin,en,Demarche:Encheres,a_verifier
+Auktion,latin,de,Demarche:Encheres,a_verifier
+açık artırma,latin,tr,Demarche:Encheres,a_verifier
+mainlevée,latin,fr,ServiceAFI:Mainlevee,a_verifier
+رفع اليد,arabe,ar,ServiceAFI:Mainlevee,a_verifier
+release of lien,latin,en,ServiceAFI:Mainlevee,a_verifier
+hypothèque,latin,fr,ServiceAFI:InsertionHypotheque,a_verifier
+رهن,arabe,ar,ServiceAFI:InsertionHypotheque,a_verifier
+mortgage,latin,en,ServiceAFI:InsertionHypotheque,a_verifier
+Hypothek,latin,de,ServiceAFI:InsertionHypotheque,a_verifier
+ipotek,latin,tr,ServiceAFI:InsertionHypotheque,a_verifier
+banque,latin,fr,Financement,a_verifier
+banka,arabizi,tn,Financement,a_verifier
+البنك,arabe,ar,Financement,a_verifier
+bank,latin,en,Financement,a_verifier
+Bank,latin,de,Financement,a_verifier
+banka,latin,tr,Financement,a_verifier
+prêt,latin,fr,Financement,a_verifier
+9ard,arabizi,tn,Financement,a_verifier
+قرض,arabe,ar,Financement,a_verifier
+loan,latin,en,Financement,a_verifier
+Kredit,latin,de,Financement,a_verifier
+kredi,latin,tr,Financement,a_verifier
+subvention,latin,fr,Incitation,a_verifier
+da3m,arabizi,tn,Incitation,a_verifier
+دعم,arabe,tn,Incitation,a_verifier
+منحة,arabe,ar,Incitation,a_verifier
+incitations,latin,fr,Incitation,a_verifier
+incentives,latin,en,Incitation,a_verifier
+Förderung,latin,de,Incitation,a_verifier
+teşvik,latin,tr,Incitation,a_verifier
+exonération,latin,fr,Incitation,a_verifier
+إعفاء,arabe,ar,Incitation,a_verifier
+tax exemption,latin,en,Incitation,a_verifier
+Steuerbefreiung,latin,de,Incitation,a_verifier
+vergi muafiyeti,latin,tr,Incitation,a_verifier
+projet,latin,fr,Projet,a_verifier
+mchrou3,arabizi,tn,Projet,a_verifier
+مشروع,arabe,ar,Projet,a_verifier
+project,latin,en,Projet,a_verifier
+Projekt,latin,de,Projet,a_verifier
+proje,latin,tr,Projet,a_verifier
+usine,latin,fr,Projet,a_verifier
+masna3,arabizi,tn,Projet,a_verifier
+مصنع,arabe,ar,Projet,a_verifier
+AFI,latin,fr,Organisme:AFI,a_verifier
+الوكالة العقارية الصناعية,arabe,ar,Organisme:AFI,a_verifier
+APII,latin,fr,Organisme:APII,a_verifier
+APIA,latin,fr,Organisme:APIA,a_verifier
+TIA,latin,fr,Organisme:TIA,a_verifier
+FIPA,latin,fr,Organisme:FIPA,a_verifier
+INS,latin,fr,Organisme:INS,a_verifier
