@@ -120,6 +120,22 @@ def test_introduction():
     assert agent._introduction("Phrase coupée sans fin") == ""
 
 
+def test_mauvais_outil_puis_correction(monkeypatch):
+    """Vu avec le vrai Qwen : il appelle lister_lots avec un gouvernorat, sans zone_id."""
+    erreur = agent.executer_outil("lister_lots", {"surface_min": 3000, "gouvernorat": "Sfax"})
+    assert erreur["ok"] is False and "zone_id" in erreur["erreur"] and "rechercher_zones" in erreur["erreur"]
+
+    faux = brancher(
+        monkeypatch,
+        outil("lister_lots", surface_min=3000, gouvernorat="Sfax"),
+        outil("rechercher_zones", gouvernorat="Sfax", surface_min=3000),   # Qwen se corrige
+        texte("Voici les zones de Sfax."),
+    )
+    r = agent.repondre("Je cherche un lot de 3000 m² à Sfax")
+    assert "rechercher_zones" in faux.appels[1][-1]["content"]           # le conseil lui est renvoyé
+    assert "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"]
+
+
 def test_cinq_tours_au_maximum(monkeypatch):
     faux = brancher(monkeypatch, outil("contact_afi"))   # Qwen redemande un outil sans fin
     r = agent.repondre("Comment vous joindre ?")

@@ -47,7 +47,9 @@ def _outil(nom: str, description: str, parametres: dict, requis: Optional[list] 
 OUTILS = [
     _outil(
         "rechercher_zones",
-        "Cherche des zones industrielles de l'AFI. Renvoie les 5 meilleures, triées par prix.",
+        "Premier outil à utiliser quand le visiteur cherche un terrain, un lot ou une zone "
+        "dans un gouvernorat ou selon des critères (surface, prix, commodité). "
+        "Renvoie les 5 meilleures zones industrielles de l'AFI, triées par prix.",
         {
             "gouvernorat": {"type": "string", "description": "Nom du gouvernorat, ex. Sfax"},
             "surface_min": {"type": "number", "description": "Surface minimale d'un lot, en m²"},
@@ -58,7 +60,8 @@ OUTILS = [
     ),
     _outil(
         "lister_lots",
-        "Liste les lots disponibles d'une zone, entre deux surfaces.",
+        "Liste les lots disponibles d'UNE zone dont le code est déjà connu (zone_id obligatoire). "
+        "Ne pas utiliser avec un nom de gouvernorat : dans ce cas, utiliser rechercher_zones.",
         {
             "zone_id": {"type": "integer", "description": "Code de la zone, ex. 931803"},
             "surface_min": {"type": "number", "description": "Surface minimale, en m²"},
@@ -261,7 +264,14 @@ def executer_outil(nom: str, arguments: Any) -> dict:
     """Exécute un outil demandé par Qwen. Un outil inconnu ou mal appelé renvoie une erreur."""
     if nom not in FONCTIONS:
         return {"ok": False, "erreur": f"Outil inconnu : {nom}"}
-    prevus = next(o for o in OUTILS if o["function"]["name"] == nom)["function"]["parameters"]["properties"]
+    schema = next(o for o in OUTILS if o["function"]["name"] == nom)["function"]["parameters"]
+    prevus = schema["properties"]
+    manquants = [p for p in schema["required"] if dict(arguments or {}).get(p) in (None, "")]
+    if manquants:
+        # Message lu par Qwen au tour suivant : il lui dit comment se corriger.
+        conseil = " Pour chercher par gouvernorat ou par critères, utilise rechercher_zones." \
+            if "zone_id" in manquants else ""
+        return {"ok": False, "erreur": f"Paramètre obligatoire manquant : {', '.join(manquants)}.{conseil}"}
     propres = {}
     for cle, valeur in dict(arguments or {}).items():
         if cle not in prevus or valeur in (None, ""):
