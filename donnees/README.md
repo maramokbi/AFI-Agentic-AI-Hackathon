@@ -17,7 +17,7 @@ La base complète (zones, lots, pages OCR, passages + vecteurs, règles) est dan
 
 ```powershell
 git clone git@github.com:maramokbi/AFI-Agentic-AI-Hackathon.git ; cd AFI-Agentic-AI-Hackathon
-git checkout p3
+git checkout p2
 copy .env.example .env
 docker compose up -d                                                   # Postgres + pgvector (Docker Desktop lancé)
 powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 importer   # charge la base
