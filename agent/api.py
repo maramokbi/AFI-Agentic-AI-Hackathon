@@ -8,7 +8,9 @@ Lancement : uvicorn agent.api:app --reload --port 8000
 Test      : http://localhost:8000/docs
 """
 
+import contextlib
 import itertools
+import threading
 from typing import Any, Literal, Optional
 
 from fastapi import FastAPI
@@ -41,6 +43,14 @@ except ImportError:
     def rediger(message_fr: str, lang: str, ecriture: str) -> str:
         """Simulation : la réponse reste en français."""
         return message_fr
+
+
+# --- Couche données de P2 : suivi des questions, si elle est installée ---------------------
+
+try:
+    from donnees.outils_agent import contexte_question   # signale à l'admin un visiteur perdu
+except ImportError:
+    contexte_question = None
 
 
 class MessageHistorique(BaseModel):
@@ -82,6 +92,22 @@ app.add_middleware(
 _numero_journal = itertools.count(1)
 
 
+def _prechauffer() -> None:
+    """Charge Qwen, et le modèle de recherche de P2 s'il est installé : le 1er appel est lent."""
+    agent.prechauffer()
+    if agent.RECHERCHE_DOCUMENTS:
+        try:
+            from donnees.recherche import prechauffer
+            prechauffer()
+        except Exception:
+            pass
+
+
+@app.on_event("startup")
+def demarrage() -> None:
+    threading.Thread(target=_prechauffer, daemon=True).start()   # sans retarder le démarrage
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     """Dit si le service répond, et quelles parties sont encore simulées."""
@@ -97,10 +123,17 @@ def chatbot(demande: Demande) -> Reponse:
     compris = normaliser(demande.message)
     lang = compris.get("lang") or demande.lang
 
-    resultat = agent.repondre(
-        compris["question_fr"],
-        [{"role": h.role, "content": h.content} for h in demande.history],
-    )
+    historique = [{"role": h.role, "content": h.content} for h in demande.history]
+
+    with contextlib.ExitStack() as pile:
+        if contexte_question is not None:
+            try:   # un souci de suivi ne doit jamais empêcher de répondre
+                pile.enter_context(contexte_question(
+                    demande.message, compris["question_fr"], lang,
+                    demande.contexte.get("session_id"), historique))
+            except Exception:
+                pass
+        resultat = agent.repondre(compris["question_fr"], historique)
 
     return Reponse(
         message=rediger(resultat["message"], lang, compris.get("ecriture", "latin")),

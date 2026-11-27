@@ -25,6 +25,7 @@ def faux_agent(monkeypatch):
     monkeypatch.setattr(api, "normaliser", lambda texte: {
         "lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []})
     monkeypatch.setattr(api, "rediger", lambda message_fr, lang, ecriture: message_fr)
+    monkeypatch.setattr(api, "contexte_question", None)   # pas de base de données dans ces tests
     return recu
 
 

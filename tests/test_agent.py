@@ -19,6 +19,12 @@ def fausses_donnees(monkeypatch):
     config["chemins"]["csv"] = "tests/csv"
     config["lots"] = {"etats_disponibles": [1]}
     monkeypatch.setattr(outils, "_config", lambda: config)
+    # La boucle est testée avec les outils CSV, même si la base de P2 est installée.
+    monkeypatch.setattr(agent, "FONCTIONS", {
+        nom: getattr(outils, nom)
+        for nom in ["rechercher_zones", "lister_lots", "details_zone", "service_afi", "contact_afi"]
+    })
+    monkeypatch.setattr(agent, "RECHERCHE_DOCUMENTS", False)
 
 
 def texte(contenu):
@@ -56,10 +62,10 @@ def brancher(monkeypatch, *reponses):
 # --- Étape 1 : description des outils ----------------------------------------------------
 
 def test_les_5_outils_sont_decrits_comme_les_fonctions():
-    assert [o["function"]["name"] for o in agent.OUTILS] == [
+    assert [o["function"]["name"] for o in agent.OUTILS[:5]] == [
         "rechercher_zones", "lister_lots", "details_zone", "service_afi", "contact_afi",
     ]
-    for o in agent.OUTILS:
+    for o in agent.OUTILS[:5]:
         fonction = getattr(outils, o["function"]["name"])
         assert list(o["function"]["parameters"]["properties"]) == list(inspect.signature(fonction).parameters)
         assert o["function"]["description"]
