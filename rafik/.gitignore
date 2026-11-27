@@ -1,0 +1,15 @@
+# Rafik - jamais dans Git : secrets, données AFI non publiques, caches
+.env
+*.env.local
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/.cache/
+data/cache/
+data/prive/
+frontend/node_modules/
+frontend/dist/
+*.log
+# Le tableau Excel de l'AFI (noms de sociétés, montants) est lu depuis Input/, jamais copié ici
+*.xlsx
+*.xls
