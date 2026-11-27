@@ -209,7 +209,7 @@ def _chatbot(demande: Demande) -> Reponse:
         # on ne le suit que si le message ne contient ni concept, ni mot du domaine, ni nom de zone.
         perimetre = compris.get("perimetre")
         hors_sujet = (perimetre == "hors_sujet" and not compris.get("concepts")
-                      and len(demande.message.split()) > 3              # pas un simple « Bonjour »
+                      and len(question.split()) >= 3       # « Merci beaucoup » reste à l'agent
                       and not agent.dans_le_domaine(demande.message)
                       and not agent.dans_le_domaine(compris.get("question_fr") or ""))
         if perimetre == "suspect":

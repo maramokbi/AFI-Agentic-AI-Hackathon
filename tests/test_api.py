@@ -152,3 +152,12 @@ def test_question_de_suite_avec_un_lieu_mal_ecrit(monkeypatch):
                   {"role": "assistant", "content": "- [[ZONE:930901:MATEUR]] (Bizerte)"}]
     api.chatbot(api.Demande(message="et gasserine ?", lang="fr", history=historique))
     assert recu and recu[0]["gouvernorat"] == "Kasserine"
+
+
+def test_courte_question_hors_sujet(faux_agent, monkeypatch):
+    """Vu : « recette du couscous » (3 mots) passait par le modèle, 30 s pour une réponse vague."""
+    monkeypatch.setattr(api.agent, "_contact", lambda: "Téléphone AFI.")
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
+        "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
+    r = api.chatbot(api.Demande(message="recette du couscous", lang="fr"))
+    assert "sort de ce cadre" in r.message and r.source == "regle" and faux_agent == {}
