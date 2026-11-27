@@ -1,0 +1,51 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-xl">
+  <a href="/admin/pdf">← PDF & OCR</a>
+  <h2 class="mt-2">{{ doc.nom_original or doc.fichier }}</h2>
+  <p class="text-muted">Document #{{ doc.id }} · zone {{ doc.code_zone or '—' }} · {{ doc.type }} ·
+    {{ doc.nb_pages or '?' }} pages · statut <b>{{ doc.statut }}</b>{% if not doc.actif %} · <b>désactivé</b>{% endif %}
+    · <a href="/admin/fichiers/pdf/{{ doc.fichier }}" target="_blank">ouvrir le PDF</a></p>
+
+  <form method="post" class="card card-body mb-4 d-flex flex-row flex-wrap gap-2 align-items-center">
+    {% if ocr_disponible %}
+    <button class="btn btn-primary" name="action" value="ocr">OCR des pages manquantes</button>
+    <button class="btn btn-outline-primary" name="action" value="ocr_tout"
+            onclick="return confirm('Refaire l\'OCR de toutes les pages ? Les corrections manuelles sont conservées.')">Tout refaire</button>
+    {% else %}
+    <span class="text-muted">OCR : à lancer sur le PC GPU puis « charger ».</span>
+    {% endif %}
+    <select class="form-select w-auto" name="langues">
+      {% for l in ['fr', 'fr+ar', 'ar'] %}<option {% if l == doc.langues_ocr %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    <button class="btn" name="action" value="langues">Changer les langues</button>
+    <button class="btn" name="action" value="basculer">{{ 'Désactiver' if doc.actif else 'Réactiver' }}</button>
+    <button class="btn btn-outline-danger ms-auto" name="action" value="supprimer"
+            onclick="return confirm('Supprimer ce document et ses passages ? Le PDF part dans donnees/pdf/_corbeille.')">Supprimer</button>
+  </form>
+
+  <div class="card mb-4">
+    <div class="card-header"><h3 class="card-title">Pages</h3>
+      <span class="ms-auto text-muted">vert = ok · jaune = confiance &lt; {{ seuil }} · bleu = corrigée · gris = pas encore faite</span></div>
+    <div class="card-body d-flex flex-wrap gap-2">
+      {% for n in range(1, (doc.nb_pages or 0) + 1) %}
+      {% set p = pages.get(n) %}
+      {% set couleur = 'secondary' if not p else {'fait': 'success', 'corrige': 'blue', 'a_verifier': 'warning', 'erreur': 'danger'}.get(p.statut, 'secondary') %}
+      <a class="btn btn-sm btn-{{ couleur }}" style="min-width:52px" href="/admin/pdf/{{ doc.id }}/page/{{ n }}"
+         title="{{ p.statut if p else 'à faire' }}{{ ' · confiance ' ~ p.confiance if p and p.confiance is not none else '' }}">{{ n }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if regles %}
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Règles extraites</h3></div>
+    <table class="table card-table">
+      {% for regle, valeur, page, valide in regles %}
+      <tr><td>{{ regle }}</td><td>{{ valeur }}</td><td>p. {{ page }}</td><td>{{ '✔' if valide else 'à valider' }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

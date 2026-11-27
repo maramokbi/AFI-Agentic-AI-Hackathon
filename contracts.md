@@ -86,12 +86,26 @@ Chaque outil renvoie un dictionnaire. **Aucun outil ne renvoie le nom d'un promo
 
 ## 6. Fichiers échangés entre membres
 
-| Fichier | Produit par | Lu par | Format |
+Les données ne passent plus par des CSV ni par FAISS : tout est dans **PostgreSQL + pgvector**
+(`docker compose up -d`, détails dans `donnees/README.md`).
+
+| Élément | Produit par | Lu par | Format |
 |---|---|---|---|
-| `donnees/csv/*.csv` | P2 | P3 (`agent/outils.py`) | noms et colonnes : À CONFIRMER |
-| `donnees/ocr/` | À CONFIRMER | À CONFIRMER | À CONFIRMER |
-| `donnees/index/` | À CONFIRMER | À CONFIRMER | À CONFIRMER |
+| vue `dalila.v_zones` | P2 | P3 (`agent/outils.py`) | SQL : code_zone, nom_fr, nom_ar, gouvernorat, superficie, dev_regional, prix_m2, nb_lots, nb_lots_disponibles, cahier_charges_url |
+| vue `dalila.v_lots` | P2 | P3 | SQL : lot_id, code_zone, numero, superficie_m2, etat, etape, disponible, statut_inconnu |
+| tables `dalila.connaissances`, `dalila.commodites`, `dalila.services_proximite` | P2 | P3 | SQL |
+| `donnees.recherche.rechercher_documents(question_fr, question_originale, code_zone)` | P2 | P3 | liste de passages `{texte, texte_fr, citation, url, origine, code_zone, page_debut, score}` |
+| `donnees.recherche.regles_zone(code_zone, regles=None)` | P2 | P3 | règles du cahier des charges : `{regle, valeur (phrase exacte), extrait, page, valide, nom_original, url_publique}` ; regle ∈ cos, cuf, hauteur_max, retrait, superficie_min, espaces_verts, stationnement, activites_autorisees, activites_interdites |
+| `question_fr` | P1 (normaliseur) | P2 (recherche) | question traduite en français, noms de zones, codes et chiffres gardés tels quels |
+| `donnees/sortie_ocr/` (JSON par page) | P2 (PC GPU) | P2 (`ocr_pdf charger`) | voir `donnees/ocr/ocr_pdf.py` |
 | `config.yaml` | P3 | tous | YAML |
+
+Règles pour l'agent : aucun nom de promoteur n'existe dans le schéma `dalila`. Un lot n'est
+« disponible » que si `disponible = true` (étape du lot = 1) ; si `statut_inconnu` (étape 0, « non précisé »),
+répondre « à confirmer auprès de l'AFI ». Pour lister ou compter des zones, filtrer `visible_carte = true` :
+les zones cachées (135) recoupent des zones visibles (ex. « Gabes III » est inclus dans « Gabes I & II & III »),
+on compterait des lots deux fois. C'est ce que fait le chatbot actuel de l'AFI.
+Les chiffres se citent depuis `texte` (l'original), jamais depuis `texte_fr`.
 
 ## 7. Règles communes
 

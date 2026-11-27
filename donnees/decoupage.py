@@ -1,0 +1,330 @@
+"""Découpe les textes en passages (chunks) pour l'index de recherche.
+
+Sources découpées :
+  * cahier_charges : pages OCR (texte corrigé en priorité), découpées par article/titre,
+    les tableaux Markdown ne sont jamais coupés au milieu ;
+  * connaissance   : une question-réponse de la FAQ = un chunk ;
+  * source_web     : pages TIA, SICAD… découpées par paragraphes ;
+  * fiche_zone     : une fiche texte par zone (nom, gouvernorat, commodités) pour que
+                     « une zone près du port de Sfax » retrouve la bonne zone.
+
+Seuls les chunks dont le texte a changé perdent leur vecteur (empreinte sha1).
+
+    python -m donnees.decoupage            # tout
+    python -m donnees.decoupage --doc 12   # un document
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+
+from donnees.langues import detecter_langue
+from donnees.reglages import config, connexion
+
+TITRE = re.compile(
+    r"^\s*(#{1,6}\s+.+"
+    r"|\**\s*(?:article|art\.)\s*(?:\d+|premier|unique|[ivxl]+)\b.*"          # Article 5, Article Premier, Article IV
+    r"|\**\s*(?:chapitre|titre|section)\s+(?:[\divxl]+|premier|unique)\b.*"   # TITRE PREMIER, Chapitre II
+    r"|\**\s*\d{1,2}\s*[.\-]\s*\d{1,2}\s*[-–:.]\s*\S.*"                       # 15.3 - Assainissement, 13-1 : Espaces
+    r"|(?:الفصل|الباب|العنوان)\s+.+)$",
+    re.I,
+)
+PARASITES = re.compile(r"[　-鿿가-힯＀-￯]+")  # CJK lus dans les tampons
+NUMERO_PAGE = re.compile(r"^\s*[-–—]?\s*(?:page\s*)?\d{1,3}\s*(?:/\s*\d{1,3})?\s*[-–—]?\s*$", re.I)
+
+
+# PP-StructureV3 écrit les tableaux en HTML et laisse des balises d'images et de mise en page.
+_IMG = re.compile(r"<img\b[^>]*>", re.I | re.S)
+_ENVELOPPE = re.compile(r"</?(?:div|html|body|center|span|p|tbody|thead)\b[^>]*>", re.I | re.S)
+_TABLE = re.compile(r"<table\b[^>]*>(.*?)</table>", re.I | re.S)
+_LIGNE_HTML = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.I | re.S)
+_CELLULE = re.compile(r"<t([dh])\b([^>]*)>(.*?)</t[dh]>", re.I | re.S)
+_COLSPAN = re.compile(r"colspan\s*=\s*[\"']?(\d+)", re.I)
+
+
+def _table_markdown(m: re.Match) -> str:
+    lignes = []
+    for tr in _LIGNE_HTML.findall(m.group(1)):
+        cellules = []
+        for _, attrs, contenu in _CELLULE.findall(tr):
+            texte = re.sub(r"<[^>]+>", " ", contenu)
+            texte = re.sub(r"\s+", " ", texte).replace("|", "/").strip()
+            span = _COLSPAN.search(attrs)
+            cellules += [texte] + [""] * (int(span.group(1)) - 1 if span else 0)
+        if any(cellules):
+            lignes.append(cellules)
+    if not lignes:
+        return ""
+    largeur = max(len(l) for l in lignes)
+    lignes = [l + [""] * (largeur - len(l)) for l in lignes]
+    md = ["| " + " | ".join(lignes[0]) + " |", "|" + "---|" * largeur]
+    md += ["| " + " | ".join(l) + " |" for l in lignes[1:]]
+    return "\n" + "\n".join(md) + "\n"
+
+
+def html_vers_markdown(texte: str) -> str:
+    """Tableaux HTML -> tableaux Markdown ; balises d'image et de mise en page retirées."""
+    if "<" not in texte:
+        return texte
+    texte = _IMG.sub("", texte)
+    texte = _TABLE.sub(_table_markdown, texte)
+    texte = _ENVELOPPE.sub("", texte)
+    return re.sub(r"\n{3,}", "\n\n", texte).strip()
+
+
+def normaliser_ligne(ligne: str) -> str:
+    return re.sub(r"[^\w]+", " ", ligne.lower()).strip()
+
+
+def nettoyer_pages(pages: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Retire les en-têtes / pieds répétés (présents sur >= 30 % des pages) et les numéros de page."""
+    pages = [(n, html_vers_markdown(t or "")) for n, t in pages]
+    if len(pages) < 4:
+        return pages
+    compte: dict[str, int] = {}
+    for _, texte in pages:
+        for cle in {normaliser_ligne(l) for l in (texte or "").splitlines() if 0 < len(l.strip()) < 120}:
+            if cle:
+                compte[cle] = compte.get(cle, 0) + 1
+    repetees = {c for c, n in compte.items() if n >= max(3, 0.3 * len(pages)) and len(c) > 3}
+    propres = []
+    for numero, texte in pages:
+        lignes = [PARASITES.sub("", l) for l in (texte or "").splitlines()
+                  if not NUMERO_PAGE.match(l) and normaliser_ligne(l.lstrip("#* ")) not in repetees]
+        lignes = [l for l in lignes if l.strip()]
+        propres.append((numero, "\n".join(lignes)))
+    return propres
+
+
+def empreinte(*parties: str | None) -> str:
+    return hashlib.sha1("\x1f".join(p or "" for p in parties).encode("utf8")).hexdigest()
+
+
+def blocs(texte: str) -> list[str]:
+    """Paragraphes ; un tableau Markdown (lignes qui commencent par |) reste un seul bloc."""
+    resultat, courant, dans_tableau = [], [], False
+    for ligne in texte.splitlines():
+        est_tableau = ligne.lstrip().startswith("|") or ligne.lstrip().startswith("<table")
+        if not ligne.strip() and not dans_tableau:
+            if courant:
+                resultat.append("\n".join(courant))
+                courant = []
+            continue
+        # changement tableau/texte, ou titre (« Article 9 : … ») : nouveau bloc.
+        # Utile pour l'OCR ligne à ligne, qui ne sépare pas les paragraphes.
+        nouveau_titre = not est_tableau and bool(TITRE.match(ligne)) and len(ligne) < 160
+        if (est_tableau != dans_tableau or nouveau_titre) and courant:
+            resultat.append("\n".join(courant))
+            courant = []
+        dans_tableau = est_tableau
+        if ligne.strip():
+            courant.append(ligne)
+    if courant:
+        resultat.append("\n".join(courant))
+    return resultat
+
+
+def sections(texte: str) -> list[tuple[str | None, str]]:
+    """Coupe aux titres (Article 5, Chapitre II, # …). Renvoie (titre, corps)."""
+    resultat: list[tuple[str | None, list[str]]] = [(None, [])]
+    for bloc in blocs(texte):
+        premiere = bloc.splitlines()[0]
+        if TITRE.match(premiere) and len(premiere) < 160:
+            resultat.append((premiere.lstrip("# ").strip(), [bloc]))
+        else:
+            resultat[-1][1].append(bloc)
+    return [(t, "\n\n".join(c)) for t, c in resultat if c]
+
+
+def regrouper(texte: str, taille: int, chevauchement: int) -> list[str]:
+    """Regroupe les blocs jusqu'à `taille` caractères ; un bloc trop long est coupé aux phrases."""
+    morceaux, courant = [], ""
+    for bloc in blocs(texte):
+        if len(bloc) > taille and not bloc.lstrip().startswith("|"):
+            # lignes d'abord (listes), puis phrases, puis coupe dure aux espaces
+            phrases = []
+            for ligne in bloc.splitlines():
+                for p in re.split(r"(?<=[.;:!?؟])\s+", ligne):
+                    while len(p) > taille:
+                        coupe = p.rfind(" ", 0, taille)
+                        coupe = coupe if coupe > taille // 2 else taille
+                        phrases.append(p[:coupe])
+                        p = p[coupe:].lstrip()
+                    phrases.append(p)
+        else:
+            phrases = [bloc]
+        for p in phrases:
+            if courant and len(courant) + len(p) + 2 > taille:
+                morceaux.append(courant)
+                queue = courant[-chevauchement:] if chevauchement else ""
+                courant = (queue[queue.find(" ") + 1:] + "\n\n" if " " in queue else "") + p
+            else:
+                courant = f"{courant}\n\n{p}" if courant else p
+    if courant.strip():
+        morceaux.append(courant)
+    return morceaux
+
+
+def remplacer_chunks(cur, origine: str, origine_id: int, nouveaux: list[dict]) -> int:
+    """Remplace les chunks d'une origine. Garde les vecteurs des chunks inchangés."""
+    cur.execute("SELECT rang, empreinte FROM dalila.chunks WHERE origine = %s AND origine_id = %s",
+                (origine, origine_id))
+    anciens = dict(cur.fetchall())
+    modifies = 0
+    for rang, c in enumerate(nouveaux):
+        e = empreinte(c.get("titre"), c["texte"])
+        if anciens.pop(rang, None) == e:
+            continue
+        modifies += 1
+        langue = detecter_langue(c["texte"])
+        cur.execute(
+            """INSERT INTO dalila.chunks (origine, origine_id, rang, code_zone, page_debut, page_fin, titre,
+                                          texte, langue, texte_fr, traduction_ok, url, empreinte,
+                                          embedding, embedding_orig, maj)
+               VALUES (%(origine)s, %(origine_id)s, %(rang)s, %(code_zone)s, %(page_debut)s, %(page_fin)s,
+                       %(titre)s, %(texte)s, %(langue)s, %(texte_fr)s, NULL, %(url)s, %(empreinte)s,
+                       NULL, NULL, now())
+               ON CONFLICT (origine, origine_id, rang) DO UPDATE SET
+                 code_zone = excluded.code_zone, page_debut = excluded.page_debut,
+                 page_fin = excluded.page_fin, titre = excluded.titre, texte = excluded.texte,
+                 langue = excluded.langue, texte_fr = excluded.texte_fr, traduction_ok = NULL,
+                 url = excluded.url, empreinte = excluded.empreinte,
+                 embedding = NULL, embedding_orig = NULL, maj = now()""",
+            dict(origine=origine, origine_id=origine_id, rang=rang, code_zone=c.get("code_zone"),
+                 page_debut=c.get("page_debut"), page_fin=c.get("page_fin"), titre=c.get("titre"),
+                 texte=c["texte"], langue=langue, texte_fr=c["texte"] if langue == "fr" else None,
+                 url=c.get("url"), empreinte=e),
+        )
+    if anciens:
+        cur.execute("DELETE FROM dalila.chunks WHERE origine = %s AND origine_id = %s AND rang = ANY(%s)",
+                    (origine, origine_id, list(anciens)))
+    return modifies
+
+
+# ---------------------------------------------------------------- par origine
+def chunks_document(cur, document_id: int) -> list[dict]:
+    r = config()["recherche"]
+    cur.execute("SELECT code_zone, url_publique, nom_original FROM dalila.documents WHERE id = %s",
+                (document_id,))
+    code_zone, url, nom = cur.fetchone()
+    cur.execute(
+        """SELECT numero, coalesce(texte_corrige, texte_ocr) FROM dalila.pages
+           WHERE document_id = %s AND statut IN ('fait', 'a_verifier', 'corrige') ORDER BY numero""",
+        (document_id,))
+    pages = nettoyer_pages(cur.fetchall())
+    # texte continu avec repères de page, pour qu'un article à cheval sur 2 pages reste entier
+    resultat = []
+    sections_doc: list[tuple[str | None, list[tuple[int, str]]]] = [(None, [])]
+    for numero, texte in pages:
+        for titre, corps in sections(texte or ""):
+            if titre:
+                sections_doc.append((titre, [(numero, corps)]))
+            else:
+                sections_doc[-1][1].append((numero, corps))
+    # regroupe les petites sections voisines (« 4.1 », « 4.2 »… d'un même article) jusqu'à ~taille_chunk :
+    # un passage trop court perd son contexte et se retrouve mal. Les titres restent dans le texte.
+    fusion: list[tuple[str | None, list[tuple[int, str]]]] = []
+    for titre, morceaux in sections_doc:
+        if not morceaux:
+            continue
+        if fusion:
+            t_prec, m_prec = fusion[-1]
+            taille_prec = sum(len(c) for _, c in m_prec)
+            taille_ici = sum(len(c) for _, c in morceaux)
+            if taille_prec < 700 and taille_prec + taille_ici <= r["taille_chunk"]:
+                fusion[-1] = (t_prec or titre, m_prec + morceaux)
+                continue
+        fusion.append((titre, list(morceaux)))
+    for titre, morceaux in fusion:
+        texte = "\n\n".join(c for _, c in morceaux)
+        for partie in regrouper(texte, r["taille_chunk"], r["chevauchement"]):
+            resultat.append(dict(code_zone=code_zone, page_debut=morceaux[0][0], page_fin=morceaux[-1][0],
+                                 titre=f"{nom} — {titre}" if titre else nom, texte=partie, url=url))
+    return resultat
+
+
+def decouper_document(cur, document_id: int) -> int:
+    return remplacer_chunks(cur, "cahier_charges", document_id, chunks_document(cur, document_id))
+
+
+def decouper_connaissances(cur) -> int:
+    cur.execute("SELECT id, question, reponse FROM dalila.connaissances WHERE actif")
+    lignes = cur.fetchall()
+    n = sum(remplacer_chunks(cur, "connaissance", i, [dict(titre=q, texte=f"{q}\n\n{rep}")])
+            for i, q, rep in lignes)
+    cur.execute("DELETE FROM dalila.chunks WHERE origine = 'connaissance' AND origine_id NOT IN "
+                "(SELECT id FROM dalila.connaissances WHERE actif)")
+    return n
+
+
+def decouper_sources(cur) -> int:
+    r = config()["recherche"]
+    cur.execute("SELECT id, titre, url, contenu FROM dalila.sources_web WHERE actif AND contenu <> ''")
+    lignes = cur.fetchall()
+    n = 0
+    for i, titre, url, contenu in lignes:
+        parties = regrouper(contenu, r["taille_chunk"], r["chevauchement"])
+        n += remplacer_chunks(cur, "source_web", i, [dict(titre=titre, texte=p, url=url) for p in parties])
+    cur.execute("DELETE FROM dalila.chunks WHERE origine = 'source_web' AND origine_id NOT IN "
+                "(SELECT id FROM dalila.sources_web WHERE actif)")
+    return n
+
+
+def fiche_zone(z: dict, commodites: list[tuple], services: list[tuple]) -> str:
+    lignes = [f"Zone industrielle {z['nom_fr']} ({z['nom_ar'] or ''}), gouvernorat de {z['gouvernorat'] or '?'}."]
+    if z["dev_regional"]:
+        lignes.append("Zone de développement régional.")
+    if z["type"]:
+        lignes.append(f"Type : {z['type']}.")
+    if z["superficie_totale_m2"]:
+        lignes.append(f"Superficie totale : {z['superficie_totale_m2']} m².")
+    for lib, dist, unite in commodites:
+        if lib:
+            lignes.append(f"Proche de {lib}" + (f" ({dist} {unite or ''})." if dist else "."))
+    for cat, nom, dist in services:
+        lignes.append(f"{cat} : {nom or ''} à {dist} km.")
+    return "\n".join(lignes)
+
+
+def decouper_zones(cur) -> int:
+    cur.execute("SELECT code_zone, nom_fr, nom_ar, gouvernorat, dev_regional, type, superficie_totale_m2 "
+                "FROM dalila.v_zones")
+    noms = [c.name for c in cur.description]
+    zones = [dict(zip(noms, l)) for l in cur.fetchall()]
+    n = 0
+    for z in zones:
+        cur.execute("SELECT libelle_fr, distance, unite FROM dalila.commodites WHERE code_zone = %s "
+                    "ORDER BY distance NULLS LAST LIMIT 8", (z["code_zone"],))
+        com = cur.fetchall()
+        cur.execute("SELECT categorie, nom, distance_km FROM dalila.services_proximite WHERE code_zone = %s "
+                    "AND distance_km IS NOT NULL ORDER BY distance_km LIMIT 6", (z["code_zone"],))
+        serv = cur.fetchall()
+        n += remplacer_chunks(cur, "fiche_zone", z["code_zone"],
+                              [dict(code_zone=z["code_zone"], titre=f"Zone {z['nom_fr']}",
+                                    texte=fiche_zone(z, com, serv))])
+    return n
+
+
+def tout_decouper() -> dict[str, int]:
+    with connexion() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM dalila.documents WHERE actif AND statut NOT IN ('fichier_absent', 'nouveau')")
+        docs = [i for (i,) in cur.fetchall()]
+        return {
+            "cahier_charges": sum(decouper_document(cur, d) for d in docs),
+            "connaissance": decouper_connaissances(cur),
+            "source_web": decouper_sources(cur),
+            "fiche_zone": decouper_zones(cur),
+        }
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--doc", type=int)
+    a = p.parse_args()
+    if a.doc:
+        with connexion() as conn, conn.cursor() as cur:
+            print(f"{decouper_document(cur, a.doc)} chunks modifiés")
+    else:
+        for origine, n in tout_decouper().items():
+            print(f"{origine:<16} {n} chunks modifiés")

@@ -1,0 +1,198 @@
+"""Recherche hybride pour l'agent (outil `rechercher_documents` de P3).
+
+Trois listes, fusionnées par Reciprocal Rank Fusion (RRF) :
+  1. vecteur de la question française      ↔ embedding (titre + texte français)
+  (+ si code_zone : les mêmes recherches limitées à la zone, pour lui donner la priorité)
+  2. mots-clés de la question française    ↔ recherche plein texte Postgres (français)
+  3. vecteur de la question d'origine      ↔ embedding et embedding_orig
+     (rattrape une traduction ratée, ex. darija mal traduite)
+Puis un reranker (bge-reranker-v2-m3, config recherche.reranker) relit les `reranker_candidats`
+meilleurs passages avec la question et les reclasse : la fusion trouve large, le reranker trie fin.
+
+Le texte renvoyé est toujours l'ORIGINAL (`texte`) : c'est lui qui fait foi pour les chiffres.
+
+    from donnees.recherche import rechercher_documents
+    rechercher_documents("activités autorisées zone El Krib", "chnowa najem na3mel fi el krib", code_zone=931803)
+
+    python -m donnees.recherche "conditions d'achat d'un lot" --zone 931803
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from functools import lru_cache
+
+from donnees.reglages import config, connexion
+
+COLONNES = ("id, origine, origine_id, code_zone, titre, texte, texte_fr, langue, page_debut, page_fin, url")
+
+
+def _filtre(code_zone: int | None, origines: list[str] | None) -> tuple[str, list]:
+    conditions, params = ["TRUE"], []
+    if code_zone is not None:
+        # passages de la zone demandée + passages généraux (FAQ, pages web)
+        conditions.append("(code_zone = %s OR code_zone IS NULL)")
+        params.append(code_zone)
+    if origines:
+        conditions.append("origine = ANY(%s)")
+        params.append(origines)
+    return " AND ".join(conditions), params
+
+
+def fusion_rrf(listes: list[list[int]], k: int = 60) -> dict[int, float]:
+    scores: dict[int, float] = {}
+    for liste in listes:
+        for rang, chunk_id in enumerate(liste):
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rang + 1)
+    return scores
+
+
+@lru_cache
+def modele_reranker():
+    """CrossEncoder chargé une fois ; None si désactivé (recherche.reranker vide)."""
+    r = config()["recherche"]
+    if not r.get("reranker"):
+        return None
+    from sentence_transformers import CrossEncoder
+
+    return CrossEncoder(r["reranker"], max_length=r.get("reranker_longueur", 512))
+
+
+@lru_cache
+def reranker_par_defaut() -> bool:
+    """recherche.reranker_actif : oui / non / auto (= GPU disponible ; sur CPU il coûte 11-19 s par question)."""
+    r = config()["recherche"]
+    actif = str(r.get("reranker_actif", "auto")).lower()
+    if not r.get("reranker") or actif in ("non", "false", "0"):
+        return False
+    if actif in ("oui", "true", "1"):
+        return True
+    import torch
+
+    return torch.cuda.is_available()
+
+
+def reclasser(question: str, passages: list[dict], code_zone: int | None = None) -> list[dict]:
+    """Note chaque (question, passage) avec le reranker ; bonus si le passage est de la zone demandée."""
+    from donnees.indexation import texte_a_indexer
+
+    r = config()["recherche"]
+    paires = [(question, texte_a_indexer(p["titre"], p["texte_fr"] or p["texte"])[:2000]) for p in passages]
+    notes = modele_reranker().predict(paires, batch_size=8, show_progress_bar=False)
+    for p, note in zip(passages, notes):
+        bonus = r.get("bonus_zone", 0.0) if code_zone is not None and p["code_zone"] == code_zone else 0.0
+        p["score_reranker"] = round(float(note), 4)
+        p["score"] = round(float(note) + bonus, 4)
+    return sorted(passages, key=lambda p: p["score"], reverse=True)
+
+
+def citation(c: dict) -> str:
+    if c["origine"] == "cahier_charges":
+        pages = f"p. {c['page_debut']}" + (f"-{c['page_fin']}" if c["page_fin"] != c["page_debut"] else "")
+        return f"{c['titre'] or 'Cahier des charges'} ({pages})"
+    if c["origine"] == "connaissance":
+        return "FAQ AFI"
+    if c["origine"] == "fiche_zone":
+        return "Données AFI (zones)"
+    return c["url"] or c["titre"] or c["origine"]
+
+
+def rechercher_documents(question_fr: str, question_originale: str | None = None,
+                         code_zone: int | None = None, origines: list[str] | None = None,
+                         k: int | None = None, candidats: int = 30,
+                         reranker: bool | None = None) -> list[dict]:
+    """Renvoie les k meilleurs passages : texte original, traduction, source, page, url, score.
+
+    reranker : None = selon config.yaml (reranker_actif : auto = si GPU), True = forcer, False = RRF seule.
+    """
+    from donnees.indexation import vecteur
+
+    r = config()["recherche"]
+    k = k or r["resultats"]
+    filtre, params = _filtre(code_zone, origines)
+    listes: list[list[int]] = []
+    with connexion() as conn, conn.cursor() as cur:
+        cur.execute("SET LOCAL hnsw.ef_search = 100")
+        v_fr = vecteur(question_fr)
+        cur.execute(f"SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} "
+                    f"ORDER BY embedding <=> %s LIMIT %s", (*params, v_fr, candidats))
+        listes.append([i for (i,) in cur.fetchall()])
+
+        # plein texte en OU : « lot & industriel & sfax » devient « lot | industriel | sfax »
+        cur.execute(
+            f"""SELECT id FROM dalila.chunks,
+                       to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
+                WHERE tsv @@ q AND {filtre} ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
+            (question_fr, *params, candidats))
+        listes.append([i for (i,) in cur.fetchall()])
+
+        if question_originale and question_originale.strip() != question_fr.strip():
+            v_o = vecteur(question_originale)
+            cur.execute(
+                f"""SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre}
+                    ORDER BY LEAST(embedding <=> %s, coalesce(embedding_orig <=> %s, 2)) LIMIT %s""",
+                (*params, v_o, v_o, candidats))
+            listes.append([i for (i,) in cur.fetchall()])
+
+        if code_zone is not None:
+            # priorité aux passages de la zone demandée (son cahier des charges, sa fiche) :
+            # deux listes de plus, limitées à la zone, s'ajoutent dans la fusion
+            cur.execute("SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND code_zone = %s "
+                        "ORDER BY embedding <=> %s LIMIT %s", (code_zone, v_fr, candidats))
+            listes.append([i for (i,) in cur.fetchall()])
+            cur.execute(
+                """SELECT id FROM dalila.chunks,
+                       to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
+                   WHERE tsv @@ q AND code_zone = %s ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
+                (question_fr, code_zone, candidats))
+            listes.append([i for (i,) in cur.fetchall()])
+
+        scores = fusion_rrf(listes, r["k_rrf"])
+        avec_reranker = bool(r.get("reranker")) and (reranker_par_defaut() if reranker is None else reranker)
+        meilleurs = sorted(scores, key=scores.get, reverse=True)[:r.get("reranker_candidats", 20) if avec_reranker else k]
+        if not meilleurs:
+            return []
+        cur.execute(f"SELECT {COLONNES} FROM dalila.chunks WHERE id = ANY(%s)", (meilleurs,))
+        noms = [c.name for c in cur.description]
+        par_id = {l[0]: dict(zip(noms, l)) for l in cur.fetchall()}
+    resultats = []
+    for chunk_id in meilleurs:
+        c = par_id[chunk_id]
+        c["score"] = c["score_rrf"] = round(scores[chunk_id], 5)
+        c["citation"] = citation(c)
+        resultats.append(c)
+    if avec_reranker:
+        resultats = reclasser(question_fr, resultats, code_zone)
+    return resultats[:k]
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("question_fr")
+    p.add_argument("--originale")
+    p.add_argument("--zone", type=int)
+    p.add_argument("-k", type=int)
+    p.add_argument("--reranker", action=argparse.BooleanOptionalAction, default=None,
+                   help="--reranker pour le forcer, --no-reranker pour l'enlever (défaut : config)")
+    a = p.parse_args()
+    for res in rechercher_documents(a.question_fr, a.originale, a.zone, k=a.k,
+                                    reranker=a.reranker):
+        print(json.dumps({x: res[x] for x in ("score", "citation", "origine", "code_zone")}, ensure_ascii=False))
+        print("   ", res["texte"][:300].replace("\n", " "), "\n")
+
+
+def regles_zone(code_zone: int, regles: list[str] | None = None) -> list[dict]:
+    """Règles d'une zone tirées de son cahier des charges : phrase exacte + page + lien du PDF.
+
+    regles : filtre optionnel parmi cos, cuf, hauteur_max, retrait, superficie_min, espaces_verts,
+             stationnement, activites_autorisees, activites_interdites.
+    L'agent cite `valeur` / `extrait` tels quels (une zone peut avoir plusieurs sous-zones).
+    """
+    with connexion() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT r.regle, r.valeur, r.extrait, r.page, r.valide, d.nom_original, d.url_publique
+               FROM dalila.regles_zone r JOIN dalila.documents d ON d.id = r.document_id
+               WHERE r.code_zone = %s AND d.actif AND (%s::text[] IS NULL OR r.regle = ANY(%s))
+               ORDER BY r.regle, r.page""", (code_zone, regles, regles))
+        noms = [c.name for c in cur.description]
+        return [dict(zip(noms, l)) for l in cur.fetchall()]

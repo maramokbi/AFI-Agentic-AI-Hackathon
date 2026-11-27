@@ -1,10 +1,15 @@
 .venv/
+.venv-ocr/
 __pycache__/
 *.sql
+!donnees/sql/*.sql
 *.pdf
+donnees/source/
+donnees/pdf/
+donnees/sortie_ocr/
 donnees/csv/
-donnees/ocr/
 donnees/index/
 *.gguf
 *.wav
 .env
+.pytest_cache/

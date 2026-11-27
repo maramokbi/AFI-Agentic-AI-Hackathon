@@ -1,0 +1,72 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-xl">
+  <h2 class="mb-3">PDF & OCR</h2>
+  {% if message %}<div class="alert alert-info">{{ message }}</div>{% endif %}
+
+  <form class="card card-body mb-4" method="post" enctype="multipart/form-data">
+    <h3 class="card-title">Ajouter ou remplacer un PDF</h3>
+    <div class="row g-2">
+      <div class="col-md-4"><input class="form-control" type="file" name="fichier" accept="application/pdf" required></div>
+      <div class="col-md-2"><input class="form-control" name="code_zone" placeholder="Code zone (ex. 931803)"></div>
+      <div class="col-md-2"><select class="form-select" name="type">
+        <option value="cahier_charges">Cahier des charges</option>
+        <option value="plan_lotissement">Plan de lotissement</option>
+        <option value="autre">Autre</option></select></div>
+      <div class="col-md-2"><select class="form-select" name="langues">
+        <option value="fr">Français</option><option value="fr+ar">Français + arabe</option>
+        <option value="ar">Arabe</option></select></div>
+      <div class="col-md-2"><select class="form-select" name="remplace">
+        <option value="">Nouveau document</option>
+        {% for d in docs %}<option value="{{ d.id }}">Remplacer #{{ d.id }} {{ d.nom[:30] }}</option>{% endfor %}
+      </select></div>
+    </div>
+    <div class="mt-2 d-flex gap-3 align-items-center">
+      {% if ocr_disponible %}<label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="ocr" checked>
+        <span class="form-check-label">Lancer l'OCR tout de suite</span></label>{% endif %}
+      <button class="btn btn-primary ms-auto">Envoyer</button>
+    </div>
+    <small class="text-muted">Remplacer un PDF efface ses anciennes pages OCR et ses passages indexés.</small>
+  </form>
+
+  {% set absents = docs | selectattr("statut", "equalto", "fichier_absent") | list %}
+  {% set presents = docs | rejectattr("statut", "equalto", "fichier_absent") | list %}
+  {% set libelles = {"pret": "prêt", "a_verifier": "à vérifier", "nouveau": "en attente d'OCR", "ocr": "OCR en cours",
+                     "erreur": "erreur OCR", "fichier_absent": "PDF non fourni"} %}
+  <div class="alert alert-secondary">
+    {{ presents | length }} documents avec leur PDF ;
+    {{ absents | length }} cités dans afi.sql mais <b>sans fichier</b> (liste en bas) : pour les ajouter,
+    choisir « Remplacer #… » dans le formulaire ci-dessus, puis l'OCR se lance.
+  </div>
+  {% for groupe, titre in [(presents, "Documents"), (absents, "Documents sans PDF")] %}{% if groupe %}
+  <h3 class="mt-4">{{ titre }} ({{ groupe | length }})</h3>
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>#</th><th>Zone</th><th>Document</th><th>Pages</th><th>OCR</th><th>Confiance</th>
+          <th>Langues</th><th>Statut</th></tr></thead>
+        <tbody>
+        {% for d in groupe %}
+        <tr class="{% if not d.actif %}text-muted{% endif %}">
+          <td>{{ d.id }}</td>
+          <td>{{ d.code_zone }}<br><small class="text-muted">{{ d.zone or '' }}</small></td>
+          <td><a href="/admin/pdf/{{ d.id }}">{{ d.nom }}</a><br><small class="text-muted">{{ d.type }}</small></td>
+          <td>{{ d.nb_pages or '—' }}</td>
+          <td>{% if d.nb_pages %}
+            <div class="progress" style="width:120px" title="{{ d.pages_ok }} ok, {{ d.pages_douteuses }} à vérifier">
+              <div class="progress-bar bg-success" style="width:{{ 100 * d.pages_ok / d.nb_pages }}%"></div>
+              <div class="progress-bar bg-warning" style="width:{{ 100 * d.pages_douteuses / d.nb_pages }}%"></div>
+            </div>{% endif %}</td>
+          <td>{{ d.confiance or '—' }}</td>
+          <td>{{ d.langues if d.nb_pages else '—' }}</td>
+          <td><span class="badge {% if d.statut == 'pret' %}bg-success{% elif d.statut == 'a_verifier' %}bg-warning{% elif d.statut == 'erreur' %}bg-danger{% elif d.statut == 'fichier_absent' %}bg-secondary{% else %}bg-blue{% endif %}">{{ libelles.get(d.statut, d.statut) }}</span>
+            {% if not d.actif %}<span class="badge">désactivé</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}{% endfor %}
+</div>
+{% endblock %}

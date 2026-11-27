@@ -1,0 +1,43 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-fluid">
+  <div class="d-flex align-items-center mb-2 gap-2">
+    <a href="/admin/pdf/{{ doc_id }}">← {{ nom }}</a>
+    <span class="ms-3">Page <b>{{ numero }}</b> / {{ nb_pages }}</span>
+    {% if numero > 1 %}<a class="btn btn-sm" href="/admin/pdf/{{ doc_id }}/page/{{ numero - 1 }}">‹ précédente</a>{% endif %}
+    {% if numero < nb_pages %}<a class="btn btn-sm" href="/admin/pdf/{{ doc_id }}/page/{{ numero + 1 }}">suivante ›</a>{% endif %}
+    <span class="ms-auto text-muted">
+      statut <b>{{ page.statut or 'à faire' }}</b>
+      {% if page.confiance is not none %} · confiance {{ page.confiance }}{% endif %}
+      {% if page.langue %} · {{ page.langue }}{% endif %}{% if page.moteur %} · {{ page.moteur }}{% endif %}</span>
+  </div>
+  {% if message %}<div class="alert alert-info">{{ message }}</div>{% endif %}
+  {% if page.erreur %}<div class="alert alert-danger">{{ page.erreur }}</div>{% endif %}
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card" style="height:80vh;overflow:auto">
+        {% if page.image %}<img src="/admin/fichiers/ocr/{{ page.image }}" style="width:100%" alt="page {{ numero }}">
+        {% else %}<div class="card-body text-muted">Image indisponible (PDF absent de ce poste).</div>{% endif %}
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <form method="post" class="card" style="height:80vh">
+        <div class="card-header d-flex gap-2">
+          <b>{{ 'Texte corrigé' if page.texte_corrige else 'Texte OCR' }}</b>
+          <span class="text-muted">(Markdown ; tableaux en lignes « | a | b | »)</span>
+        </div>
+        <textarea class="form-control border-0 flex-fill font-monospace" name="texte" style="resize:none"
+          dir="auto">{{ page.texte_corrige or page.texte_ocr or '' }}</textarea>
+        <div class="card-footer d-flex flex-wrap gap-2">
+          <button class="btn btn-primary" name="action" value="enregistrer">Enregistrer la correction</button>
+          {% if page.statut == 'a_verifier' %}<button class="btn btn-success" name="action" value="valider">Le texte est bon</button>{% endif %}
+          {% if page.texte_corrige %}<button class="btn" name="action" value="annuler_correction"
+            onclick="return confirm('Revenir au texte OCR ?')">Revenir au texte OCR</button>{% endif %}
+          {% if ocr_disponible %}<button class="btn btn-outline-primary ms-auto" name="action" value="refaire">Refaire l'OCR de la page</button>{% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

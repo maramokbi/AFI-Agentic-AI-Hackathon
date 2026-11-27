@@ -5,19 +5,45 @@ modele:
   url: http://localhost:11434
 
 base:
-  nom: afi
-  hote: 127.0.0.1
-  port: 3306
-  # utilisateur et mot de passe : variables DB_USER et DB_PASSWORD du fichier .env
+  # PostgreSQL + pgvector (docker compose up -d).
+  # hôte, port, nom, utilisateur et mot de passe : variables DB_* du fichier .env
+  moteur: postgresql
+  schema_brut: afi        # copie fidèle de afi.sql, jamais modifiée à la main
+  schema: dalila          # données propres pour l'agent (sans noms de promoteurs)
 
 api:
   port: 8000
 
+admin:
+  port: 8001
+
 chemins:
   contrats: contracts.md
-  csv: donnees/csv
-  ocr: donnees/ocr
-  index: donnees/index
+  dump_sql: donnees/source/afi.sql
+  pdf: donnees/pdf              # un PDF par document, nommé <code_zone>__<nom>.pdf
+  ocr: donnees/sortie_ocr       # JSON par page + images des pages (hors Git)
   mesures: mesures
+
+ocr:
+  moteur: paddle-ocr            # PaddleOCR 3 (texte). paddle-structure (tableaux) demande > 8 Go de RAM
+  dpi: 200                      # niveaux de gris ; au-delà, PaddleOCR réduit l'image à 4000 px
+  langues_defaut: fr            # par document : fr, ar ou fr+ar (modifiable dans l'admin)
+  appareil: cpu                 # gpu ou cpu
+  redresser: true               # détecte les pages tournées (paysage, à l'envers)
+  seuil_confiance: 0.88         # en dessous, la page est à vérifier dans l'admin
+  python: .venv-ocr/Scripts/python.exe  # Python qui a PaddleOCR (l'admin y lance l'OCR si le sien ne l'a pas)
+
+recherche:
+  embeddings: BAAI/bge-m3       # 1024 dimensions
+  dimension: 1024
+  taille_chunk: 1200            # caractères
+  chevauchement: 150
+  k_rrf: 60
+  resultats: 5
+  reranker: BAAI/bge-reranker-v2-m3   # vide = pas de reranker (fusion RRF seule)
+  reranker_actif: auto          # auto = seulement si GPU (CPU : 11-19 s/question mesurés), oui, non
+  reranker_candidats: 20        # passages relus par le reranker
+  reranker_longueur: 512        # tokens par paire question + passage
+  bonus_zone: 0.1               # ajouté à la note d'un passage de la zone demandée
 
 langues: [tn, fr, en, ar, dz, ly, de, tr]

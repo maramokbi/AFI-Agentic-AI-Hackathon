@@ -1,0 +1,9 @@
+# OCR (PC GPU, Python 3.10–3.12). Installer d'abord PaddlePaddle pour votre carte :
+#   GPU (CUDA 12.6) : pip install paddlepaddle-gpu==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
+#   CPU             : pip install paddlepaddle==3.2.0
+# puis :  pip install -r donnees/requirements-ocr.txt
+paddleocr[doc-parser]>=3.2
+pymupdf>=1.24
+pyyaml>=6
+psycopg[binary]>=3.2
+pgvector>=0.3

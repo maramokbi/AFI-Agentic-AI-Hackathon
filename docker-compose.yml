@@ -1,0 +1,24 @@
+# Base de Dalila : PostgreSQL 17 + pgvector (recherche sémantique dans la même base).
+# Démarrer :  docker compose up -d
+# Arrêter  :  docker compose down        (les données restent dans le volume "pgdata")
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: dalila-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-dalila}
+      POSTGRES_USER: ${DB_USER:-dalila}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dalila}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-dalila} -d ${DB_NAME:-dalila}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

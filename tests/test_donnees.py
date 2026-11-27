@@ -1,0 +1,212 @@
+"""Tests P2 sans base de données (rapides) + tests avec base (sautés si Postgres absent)."""
+import pytest
+
+from donnees.decoupage import blocs, regrouper, sections
+from donnees.import_afi import lire_dump, type_pg
+from donnees.langues import detecter_langue
+from donnees.recherche import fusion_rrf
+from donnees.traduction import memes_nombres
+
+DUMP = """
+CREATE TABLE `lots` (
+  `LOT_ID` int(11) NOT NULL,
+  `ZONE_ID` varchar(50) NOT NULL,
+  `LOT_PROMOTEUR` varchar(200) DEFAULT '',
+  `LOT_SUP` int(10) UNSIGNED DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `lots` (`LOT_ID`, `ZONE_ID`, `LOT_PROMOTEUR`, `LOT_SUP`) VALUES
+(1, '931803', 'Société l\\'Avenir (A), Tunis', 500),
+(2, '931803', '', NULL),
+(3, '88888', 'م.الكيميائي', 0);
+
+ALTER TABLE `lots`
+  ADD PRIMARY KEY (`LOT_ID`);
+"""
+
+
+def test_lecture_dump():
+    t = lire_dump(DUMP)["lots"]
+    assert [c for c, _ in t.colonnes] == ["lot_id", "zone_id", "lot_promoteur", "lot_sup"]
+    assert t.cle == ["lot_id"]
+    assert t.lignes[0] == ["1", "931803", "Société l'Avenir (A), Tunis", "500"]
+    assert t.lignes[1][3] is None
+    assert t.lignes[2][2] == "م.الكيميائي"
+
+
+def test_types():
+    assert type_pg("int(10) UNSIGNED") == "bigint"
+    assert type_pg("tinyint(1)") == "smallint"
+    assert type_pg("decimal(16,3)") == "numeric(16,3)"
+    assert type_pg("mediumtext") == "text"
+
+
+def test_tableau_jamais_coupe():
+    texte = "Article 1\nIntro.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nSuite."
+    b = blocs(texte)
+    assert "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |" in b
+
+
+def test_sections_par_article():
+    texte = "Préambule\n\nArticle 1 : Objet\nLe présent cahier...\n\nArticle 2 : Activités\nSont autorisées..."
+    titres = [t for t, _ in sections(texte)]
+    assert titres == [None, "Article 1 : Objet", "Article 2 : Activités"]
+
+
+def test_regrouper_respecte_taille():
+    texte = "\n\n".join(f"Paragraphe numéro {i} avec du texte." for i in range(100))
+    morceaux = regrouper(texte, 300, 50)
+    assert len(morceaux) > 5
+    assert all(len(m) <= 400 for m in morceaux)
+
+
+def test_langues():
+    assert detecter_langue("يخضع هذا الكراس إلى الشروط التالية") == "ar"
+    assert detecter_langue("Le présent cahier des charges fixe les conditions de la zone") == "fr"
+    assert detecter_langue("This guide is for the investors of the industrial land") == "en"
+
+
+def test_nombres_traduction():
+    assert memes_nombres("الارتفاع الأقصى 12 م و 30%", "La hauteur maximale est de 12 m et 30 %")
+    assert memes_nombres("مساحة ١٢٠٠ م²", "Superficie de 1200 m²")
+    assert not memes_nombres("12 m", "15 m")
+
+
+def test_rrf():
+    s = fusion_rrf([[1, 2, 3], [3, 1], [3]], k=60)
+    assert max(s, key=s.get) == 3
+
+
+# ---------------------------------------------------------------- avec la base
+def _base():
+    try:
+        from donnees.reglages import connexion
+
+        c = connexion()
+        c.execute("SELECT 1 FROM dalila.zones LIMIT 1")
+        return c
+    except Exception:
+        return None
+
+
+base = pytest.mark.skipif(_base() is None, reason="Postgres/dalila non disponible")
+
+
+@base
+def test_aucun_promoteur_dans_dalila():
+    with _base() as c:
+        n = c.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'dalila' "
+                      "AND column_name ILIKE '%promoteur%'").fetchone()[0]
+    assert n == 0
+
+
+@base
+def test_comptes_import():
+    with _base() as c:
+        assert c.execute("SELECT count(*) FROM dalila.zones").fetchone()[0] == 185
+        assert c.execute("SELECT count(*) FROM dalila.lots").fetchone()[0] == 6579
+        assert c.execute("SELECT count(*) FROM dalila.zones WHERE gouv_id IS NULL").fetchone()[0] == 0
+
+
+@base
+def test_pas_disponible_sans_code_confirme():
+    with _base() as c:
+        n = c.execute("""SELECT count(*) FROM dalila.v_lots l LEFT JOIN dalila.codes c
+                         ON c.champ = 'lot_etape' AND c.code = l.etape_code
+                         WHERE l.disponible AND c.disponible IS NOT TRUE""").fetchone()[0]
+    assert n == 0
+
+
+@base
+def test_disponibles_comme_le_chatbot_afi():
+    # chiffres annoncés par le chatbot AFI (afi.chatbot_logs) pour quelques zones
+    attendu = {88888: 159, 931899: 76, 930900: 57, 932119: 54, 931500: 19, 931606: 0}
+    with _base() as c:
+        lignes = c.execute("SELECT code_zone, nb_lots_disponibles FROM dalila.v_zones WHERE code_zone = ANY(%s)",
+                           (list(attendu),)).fetchall()
+    assert dict(lignes) == attendu
+
+
+def test_titres_des_cahiers():
+    from donnees.decoupage import TITRE
+    for t in ["Article Premier -Le cahier des charges", "Article 14 : Coefficient d'utilisation foncière",
+              "TITRE PREMIER : OBJET DU CAHIER DES CHARGES", "15 . 3 - Assainissement :", "13 - 1 : Espaces plantés",
+              "Article I – Les pièces écrites", "**Article 2 – Les pièces graphiques**"]:
+        assert TITRE.match(t), t
+    for t in ["Le présent règlement s'applique", "- 1 place de stationnement pour 30 m2", "2020"]:
+        assert not TITRE.match(t), t
+
+
+def test_entetes_retires():
+    from donnees.decoupage import nettoyer_pages
+    entete = "CAHIER DES CHARGES DU LOTISSEMENT DE LA ZI D'EL KRIB"
+    pages = [(i, f"{entete}\nTexte propre {i}.\n{i}") for i in range(1, 8)]
+    for _, texte in nettoyer_pages(pages):
+        assert entete not in texte and "Texte propre" in texte
+        assert not texte.strip().endswith(tuple("0123456789"))
+
+
+def test_ocr_ligne_a_ligne_coupe_aux_articles():
+    texte = ("CAHIER DES CHARGES\nArticle 9 : Coefficient d'occupation du sol\nLe COS maximum autorisé est de 0,50.\n"
+             "Article 10 : Hauteur maximale des constructions\nLa hauteur ne pourra excéder 16 mètres.")
+    titres = [t for t, _ in sections(texte)]
+    assert titres == [None, "Article 9 : Coefficient d'occupation du sol", "Article 10 : Hauteur maximale des constructions"]
+
+
+def test_regles_phrases_exactes():
+    from donnees.regles import extraire
+    pages = [(14, "24 . 2 - 1 Coefficient d'occupation du sol\nLe C.O.S maximum est de 50% de la superficie du terrain sous réserve du\n"
+                  "respect des dispositions relatives aux marges de retrait.\nLe C.U.F maximum = 1,5."),
+             (16, "25. 4 - Hauteur des constructions\nPour les zones à vocation industrielle la hauteur des constructions ne pourra excéder 12 mètres."),
+             (12, "23. 2 - Sont autorisés :\nLes industries manufacturières.\n23. 3 - Sont interdites :\nLes dépôts de ferraille."),
+             (25, "Article 34 - Autorisation de raccordement pour nécessité de chantier\nTexte.")]
+    r = {(x["regle"], x["page"]): x for x in extraire(pages)}
+    assert "50%" in r[("cos", 14)]["valeur"] and "marges de retrait" in r[("cos", 14)]["valeur"]
+    assert "1,5" in r[("cuf", 14)]["valeur"]
+    assert "12 mètres" in r[("hauteur_max", 16)]["valeur"]
+    assert "manufacturières" in r[("activites_autorisees", 12)]["extrait"]
+    assert "ferraille" in r[("activites_interdites", 12)]["extrait"]
+    assert ("activites_autorisees", 25) not in r
+
+
+def test_regles_contexte_sous_zone():
+    from donnees.regles import extraire
+    pages = [(20, "## CHAPITRE II : REGLEMENT APPLICABLE A LA ZONE « A » ZONE DES GRANDS LOTS\n"
+                  "## Article 10 : Hauteur maximale des constructions\n"
+                  "La hauteur des constructions ne pourra excéder 14 mètres.\n"
+                  "Les clôtures mitoyennes auront une hauteur maximale de 2,20 m."),
+             (24, "## CHAPITRE III : REGLEMENT APPLICABLE A LA ZONE « B » ZONE DE MOYENS LOTS\n"
+                  "## Article 10 : Hauteur maximale des constructions\n"
+                  "La hauteur des constructions ne pourra excéder 16 mètres.")]
+    r = extraire(pages)
+    h = [x for x in r if x["regle"] == "hauteur_max"]
+    assert len(h) == 2
+    assert "ZONE « A »" in h[0]["extrait"] and "14 mètres" in h[0]["extrait"]
+    assert "ZONE « B »" in h[1]["extrait"] and "16 mètres" in h[1]["extrait"]
+    assert any(x["regle"] == "clotures" and "2,20" in x["valeur"] for x in r)
+
+
+def test_html_ocr_vers_markdown():
+    from donnees.decoupage import html_vers_markdown
+    brut = ('Titre\n<div style="text-align:\n\ncenter;"><img src="imgs/a.jpg" alt="Image" /></div>\n'
+            '<div style="text-align: center;"><html><body><table border="1"><tr><td>Lot</td><td>m²</td></tr>'
+            '<tr><td colspan="2">Zone A</td></tr><tr><td>1</td><td>2 395</td></tr></table></body></html></div>')
+    propre = html_vers_markdown(brut)
+    assert "<" not in propre
+    assert "| Lot | m² |" in propre and "| Zone A |  |" in propre and "| 1 | 2 395 |" in propre
+
+
+def test_reranker_reclasse_et_favorise_la_zone(monkeypatch):
+    from donnees import recherche
+
+    class Faux:
+        def predict(self, paires, **_):
+            return [0.9 if "hauteur" in texte else 0.2 for _, texte in paires]
+
+    monkeypatch.setattr(recherche, "modele_reranker", lambda: Faux())
+    passages = [dict(titre=None, texte="prix", texte_fr=None, code_zone=1),
+                dict(titre="Art. 7", texte="hauteur 12 m", texte_fr=None, code_zone=2),
+                dict(titre=None, texte="prix du m2", texte_fr=None, code_zone=3)]
+    res = recherche.reclasser("hauteur maximale", passages, code_zone=3)
+    assert res[0]["code_zone"] == 2 and res[0]["score_reranker"] == 0.9
+    assert res[1]["code_zone"] == 3  # 0,2 + bonus de zone passe devant l'autre 0,2

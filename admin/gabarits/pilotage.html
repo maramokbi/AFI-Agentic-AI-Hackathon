@@ -1,0 +1,79 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-xl">
+  <h2 class="mb-3">Pilotage des données Dalila</h2>
+
+  <div class="row row-cards mb-4">
+    {% set cartes = [
+      ("Zones", chiffres.zones, "/admin/zone/list", false),
+      ("Lots", chiffres.lots, "/admin/lot/list", false),
+      ("FAQ actives", chiffres.faq, "/admin/connaissance/list", false),
+      ("PDF prêts", chiffres.docs_prets ~ " / " ~ chiffres.docs, "/admin/pdf", false),
+      ("Pages OCR à vérifier", chiffres.pages_a_verifier, "/admin/page/list?search=a_verifier", chiffres.pages_a_verifier > 0),
+      ("Passages indexés", (chiffres.chunks - chiffres.sans_vecteur) ~ " / " ~ chiffres.chunks, "/admin/chunk/list", chiffres.sans_vecteur > 0),
+      ("Traductions à vérifier", chiffres.traductions_douteuses, "/admin/chunk/list?sortBy=traduction_ok&sort=asc", chiffres.traductions_douteuses > 0),
+      ("Codes d'état sans sens", chiffres.codes_inconnus, "/admin/code/list?search=lot_etape", chiffres.codes_inconnus > 0),
+    ] %}
+    {% for titre, valeur, lien, alerte in cartes %}
+    <div class="col-sm-6 col-lg-3">
+      <a class="card card-link {% if alerte %}border-warning{% endif %}" href="{{ lien }}">
+        <div class="card-body">
+          <div class="subheader">{{ titre }}</div>
+          <div class="h1 mb-0 {% if alerte %}text-warning{% endif %}">{{ valeur }}</div>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if chiffres.codes_inconnus %}
+  <div class="alert alert-warning">
+    {{ chiffres.codes_inconnus }} codes <code>lot_etape</code> n'ont pas de signification : tant que
+    « disponible » n'est pas coché pour au moins un code, l'agent ne peut annoncer <b>aucun</b> lot disponible.
+    <a href="/admin/code/list?search=lot_etape">Renseigner les codes</a> (sens déduit du chatbot AFI ; à confirmer si possible).
+  </div>
+  {% endif %}
+
+  <div class="card mb-4">
+    <div class="card-header"><h3 class="card-title">Actions</h3></div>
+    <div class="card-body">
+      <form method="post" class="d-flex flex-wrap gap-2">
+        {% for cle, (titre, etapes) in actions.items() %}
+        <button class="btn {% if cle == 'reconstruire' %}btn-outline-danger{% else %}btn-primary{% endif %}"
+                name="action" value="{{ cle }}"
+                {% if cle == 'reconstruire' %}onclick="return confirm('Réimporter afi.sql ? Les lignes verrouillées (modifiées ici) sont conservées.')"{% endif %}>
+          {{ titre }}</button>
+        {% endfor %}
+        <a class="btn btn-outline-secondary" href="/admin/recherche">Tester la recherche</a>
+      </form>
+      {% if not ocr_disponible %}
+      <p class="text-muted mt-3 mb-0">PaddleOCR n'est pas installé sur ce poste : l'OCR se lance sur le PC GPU
+        (<code>python -m donnees.ocr.ocr_pdf dossier donnees/pdf</code>), puis
+        <code>python -m donnees.ocr.ocr_pdf charger</code> ici.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Tâches</h3>
+      <a class="btn btn-sm ms-auto" href="/admin/pilotage">Rafraîchir</a></div>
+    <div class="list-group list-group-flush">
+      {% for t in taches %}
+      <div class="list-group-item">
+        <div class="d-flex">
+          <b>{{ t.nom }}</b>
+          <span class="ms-auto badge {% if t.etat == 'terminée' %}bg-success{% elif t.etat == 'échec' %}bg-danger{% elif t.etat == 'en cours' %}bg-primary{% else %}bg-secondary{% endif %}">{{ t.etat }}</span>
+        </div>
+        <small class="text-muted">{{ t.debut.strftime('%H:%M:%S') if t.debut else '' }}{{ ' → ' ~ t.fin.strftime('%H:%M:%S') if t.fin else '' }}</small>
+        {% if t.sortie %}<pre class="mt-2 mb-0" style="max-height:200px;overflow:auto">{{ t.sortie[-40:]|join('\n') }}</pre>{% endif %}
+      </div>
+      {% else %}
+      <div class="list-group-item text-muted">Aucune tâche pour l'instant.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% if taches and taches[0].etat in ('en cours', 'en attente') %}
+<script>setTimeout(() => location.reload(), 3000)</script>
+{% endif %}
+{% endblock %}

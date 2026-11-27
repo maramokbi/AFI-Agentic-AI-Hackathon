@@ -1,0 +1,34 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-xl">
+  <h2 class="mb-3">Tester la recherche (comme l'agent)</h2>
+  <form class="card card-body mb-4" method="get">
+    <div class="row g-2">
+      <div class="col-md-5"><label class="form-label">Question en français</label>
+        <input class="form-control" name="fr" value="{{ q.get('fr', '') }}" required></div>
+      <div class="col-md-4"><label class="form-label">Question d'origine (darija, arabe…)</label>
+        <input class="form-control" name="orig" value="{{ q.get('orig', '') }}"></div>
+      <div class="col-md-2"><label class="form-label">Code zone</label>
+        <input class="form-control" name="zone" value="{{ q.get('zone', '') }}"></div>
+      <div class="col-md-1 d-flex align-items-end"><button class="btn btn-primary w-100">Chercher</button></div>
+    </div>
+  </form>
+  {% if erreur %}<div class="alert alert-danger">{{ erreur }}</div>{% endif %}
+  {% for r in resultats %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <span class="badge bg-blue me-2">{{ r.origine }}</span><b>{{ r.citation }}</b>
+      <span class="ms-auto text-muted">score {{ r.score }} · zone {{ r.code_zone or '—' }} ·
+        <a href="/admin/chunk/details/{{ r.id }}">passage {{ r.id }}</a></span>
+    </div>
+    <div class="card-body">
+      <pre style="white-space:pre-wrap" {% if r.langue == 'ar' %}dir="rtl"{% endif %}>{{ r.texte }}</pre>
+      {% if r.langue != 'fr' and r.texte_fr %}<hr><small class="text-muted">Traduction :</small>
+      <pre style="white-space:pre-wrap">{{ r.texte_fr }}</pre>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  {% if q.get('fr') and not erreur %}<p class="text-muted">Aucun résultat.</p>{% endif %}
+  {% endfor %}
+</div>
+{% endblock %}
