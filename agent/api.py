@@ -10,6 +10,7 @@ Test      : http://localhost:8000/docs
 
 import contextlib
 import itertools
+import re
 import threading
 from typing import Any, Literal, Optional
 
@@ -30,7 +31,7 @@ try:
 except ImportError:
     NORMALISER_SIMULE = True
 
-    def normaliser(texte: str) -> dict:
+    def normaliser(texte: str, use_llm: bool = True) -> dict:
         """Simulation : la question est supposée déjà en français."""
         return {"lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []}
 
@@ -92,6 +93,12 @@ app.add_middleware(
 
 _numero_journal = itertools.count(1)
 
+# Un simple bonjour reçoit le message d'accueil, sans appeler le modèle.
+_SALUTATION = re.compile(
+    r"(?:bonjour|bonsoir|salut|coucou|hello|hi|hey|good (?:morning|evening)|salam|salem|"
+    r"3?aslema|ahla|marhba|hallo|guten tag|merhaba|selam|مرحبا|أهلا|اهلا|عسلامة|السلام عليكم)"
+    r"(?:\s+dalila)?[\s!.,؟?]*", re.I)
+
 
 def _prechauffer() -> None:
     """Charge Qwen, et le modèle de recherche de P2 s'il est installé : le 1er appel est lent."""
@@ -120,28 +127,42 @@ def health() -> dict[str, Any]:
 
 @app.post("/carte/chatbot", response_model=Reponse)
 def chatbot(demande: Demande) -> Reponse:
-    """normaliser() → agent → rediger()."""
-    compris = normaliser(demande.message)
-    lang = compris.get("lang") or demande.lang
+    """normaliser() → agent → rediger().
 
+    Voie rapide : P1 repère la langue et les critères sans le modèle (0 s). Si la demande est
+    claire (zone citée, lieu, surface, service...), les outils répondent tout de suite.
+    Sinon, voie complète : normaliser() avec le modèle, puis l'agent.
+    """
     historique = [{"role": h.role, "content": h.content} for h in demande.history]
 
-    # P1 classe la question : « suspect » = tentative de modifier les consignes,
-    # « hors_sujet » = sans rapport avec l'AFI. Réponse fixe, sans appeler le modèle.
-    # Le classement « hors_sujet » se trompe parfois (vu : « Compare les zones El Krib et Thyna ») :
-    # on ne le suit que si le message ne contient ni concept, ni mot du domaine, ni nom de zone.
-    perimetre = compris.get("perimetre")
-    hors_sujet = (perimetre == "hors_sujet" and not compris.get("concepts")
-                  and len(demande.message.split()) > 3              # pas un simple « Bonjour »
-                  and not agent.dans_le_domaine(demande.message)
-                  and not agent.dans_le_domaine(compris.get("question_fr") or ""))
-    if perimetre == "suspect":
+    compris = normaliser(demande.message, use_llm=False)
+    resultat = None
+    if compris.get("perimetre") == "suspect":
         resultat = agent.reponse_fixe(agent.MESSAGE_SUSPECT)
-    elif hors_sujet:
-        resultat = agent.reponse_fixe(agent.MESSAGE_HORS_SUJET, avec_contact=True)
-    else:
-        resultat = _demander_a_l_agent(demande, compris, lang, historique)
+    elif _SALUTATION.fullmatch(demande.message.strip()):
+        resultat = agent.reponse_fixe(agent.MESSAGE_ACCUEIL)
+    elif agent.reglages_agent()["filets_d_abord"]:
+        resultat = _demander_a_l_agent(demande, compris, historique, direct=True)
 
+    if resultat is None:
+        compris = normaliser(demande.message)
+        # P1 classe la question : « suspect » = tentative de modifier les consignes,
+        # « hors_sujet » = sans rapport avec l'AFI. Réponse fixe, sans appeler le modèle.
+        # Le classement « hors_sujet » se trompe parfois (vu : « Compare les zones El Krib et Thyna ») :
+        # on ne le suit que si le message ne contient ni concept, ni mot du domaine, ni nom de zone.
+        perimetre = compris.get("perimetre")
+        hors_sujet = (perimetre == "hors_sujet" and not compris.get("concepts")
+                      and len(demande.message.split()) > 3              # pas un simple « Bonjour »
+                      and not agent.dans_le_domaine(demande.message)
+                      and not agent.dans_le_domaine(compris.get("question_fr") or ""))
+        if perimetre == "suspect":
+            resultat = agent.reponse_fixe(agent.MESSAGE_SUSPECT)
+        elif hors_sujet:
+            resultat = agent.reponse_fixe(agent.MESSAGE_HORS_SUJET, avec_contact=True)
+        else:
+            resultat = _demander_a_l_agent(demande, compris, historique)
+
+    lang = compris.get("lang") or demande.lang
     return Reponse(
         message=rediger(resultat["message"], lang, compris.get("ecriture", "latin")),
         log_id=next(_numero_journal),
@@ -151,18 +172,26 @@ def chatbot(demande: Demande) -> Reponse:
     )
 
 
-def _demander_a_l_agent(demande: Demande, compris: dict, lang: str, historique: list[dict]) -> dict:
-    """Appelle l'agent, avec le suivi des questions de P2 quand il est installé."""
+def _demander_a_l_agent(demande: Demande, compris: dict, historique: list[dict],
+                        direct: bool = False) -> Optional[dict]:
+    """Appelle l'agent, avec le suivi des questions de P2 quand il est installé.
+
+    direct=True : seulement les outils, sans le modèle ; None si la demande n'est pas assez claire.
+    """
+    question_fr = compris.get("question_fr") or demande.message
     with contextlib.ExitStack() as pile:
         if contexte_question is not None:
             try:   # un souci de suivi ne doit jamais empêcher de répondre
                 pile.enter_context(contexte_question(
-                    demande.message, compris["question_fr"], lang,
+                    demande.message, question_fr, compris.get("lang") or demande.lang,
                     demande.contexte.get("session_id"), historique))
             except Exception:
                 pass
+        if direct:
+            # Le message d'origine garde les mots utiles (« lots », nom de zone) ; les concepts
+            # de P1 portent le lieu, la surface et la commodité, quelle que soit la langue.
+            return agent.reponse_par_les_outils(demande.message, compris.get("concepts"))
         # contexte : zone ou lot affiché sur la carte ; concepts : repérés par P1 dans le message
         # d'origine (lieu, surface, commodité), utilisés si le modèle n'appelle aucun outil.
-        resultat = agent.repondre(compris["question_fr"], historique,
-                                  contexte=demande.contexte, concepts=compris.get("concepts"))
-    return resultat
+        return agent.repondre(question_fr, historique,
+                              contexte=demande.contexte, concepts=compris.get("concepts"))

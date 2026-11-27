@@ -22,8 +22,10 @@ def faux_agent(monkeypatch):
         }
 
     monkeypatch.setattr(api.agent, "repondre", repondre)
+    # La voie rapide (outils sans le modèle) est testée à part : ici, tout passe par l'agent.
+    monkeypatch.setattr(api.agent, "reponse_par_les_outils", lambda message, concepts=None: None)
     # Ces tests vérifient l'enchaînement de l'API, pas le travail de P1 : passage direct.
-    monkeypatch.setattr(api, "normaliser", lambda texte: {
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
         "lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []})
     monkeypatch.setattr(api, "rediger", lambda message_fr, lang, ecriture: message_fr)
     monkeypatch.setattr(api, "contexte_question", None)   # pas de base de données dans ces tests
@@ -41,7 +43,7 @@ def test_la_reponse_suit_le_contrat(faux_agent):
 
 def test_normaliser_puis_agent_puis_rediger(faux_agent, monkeypatch):
     """Exemple du contrat : la question en arabizi passe par les deux fonctions de P1."""
-    monkeypatch.setattr(api, "normaliser", lambda texte: {
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
         "lang": "tn", "ecriture": "arabizi",
         "question_fr": "Je veux un lot de 3000 m² à Sfax", "concepts": ["Lot", "Lieu:Sfax"],
     })
@@ -59,7 +61,7 @@ def test_normaliser_puis_agent_puis_rediger(faux_agent, monkeypatch):
 def test_hors_sujet_et_suspect_ne_passent_pas_par_le_modele(faux_agent, monkeypatch):
     monkeypatch.setattr(api.agent, "_contact", lambda: "Téléphone AFI.")
     for perimetre, attendu in (("hors_sujet", "sort de ce cadre"), ("suspect", "Je ne peux pas suivre")):
-        monkeypatch.setattr(api, "normaliser", lambda texte, p=perimetre: {
+        monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True, p=perimetre: {
             "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": p})
         faux_agent.clear()
         r = api.chatbot(api.Demande(message="Quelle est la capitale de la France ?", lang="fr"))
@@ -70,25 +72,25 @@ def test_hors_sujet_et_suspect_ne_passent_pas_par_le_modele(faux_agent, monkeypa
 
 def test_classement_hors_sujet_errone_ignore(faux_agent, monkeypatch):
     """Vu : P1 classe « Compare les zones El Krib et Thyna » hors sujet."""
-    monkeypatch.setattr(api, "normaliser", lambda texte: {
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
         "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
     api.chatbot(api.Demande(message="Compare les zones El Krib et Thyna", lang="fr"))
     assert faux_agent["question"] == "Compare les zones El Krib et Thyna"   # l'agent est bien appelé
 
 
 def test_les_concepts_de_p1_sont_transmis_a_l_agent(faux_agent, monkeypatch):
-    monkeypatch.setattr(api, "normaliser", lambda texte: {
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
         "lang": "tn", "ecriture": "arabizi", "question_fr": "Je veux lot commodite 3000 m²",
         "concepts": ["Vouloir", "Lot", "Commodite:Port", "Surface:3000"], "perimetre": "afi"})
     api.chatbot(api.Demande(message="n7eb 9at3a 3000 m2 9rib mel port", lang="tn"))
     assert faux_agent["concepts"] == ["Vouloir", "Lot", "Commodite:Port", "Surface:3000"]
 
 
-def test_bonjour_n_est_pas_traite_comme_hors_sujet(faux_agent, monkeypatch):
-    monkeypatch.setattr(api, "normaliser", lambda texte: {
+def test_message_court_n_est_pas_traite_comme_hors_sujet(faux_agent, monkeypatch):
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: {
         "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
-    api.chatbot(api.Demande(message="Bonjour", lang="fr"))
-    assert faux_agent["question"] == "Bonjour"
+    api.chatbot(api.Demande(message="Merci beaucoup", lang="fr"))   # message court, sans mot du domaine
+    assert faux_agent["question"] == "Merci beaucoup"
 
 
 def test_les_limites_de_la_demande():
@@ -104,3 +106,22 @@ def test_health_dit_ce_qui_est_simule():
     etat = api.health()
     assert etat["status"] == "ok"
     assert set(etat["simule"]) == {"normaliser", "rediger"}
+
+
+def test_voie_rapide_sans_modele(faux_agent, monkeypatch):
+    """Demande claire : normaliser() sans le modèle, puis les outils ; l'agent n'est pas appelé."""
+    modes = []
+    monkeypatch.setattr(api, "normaliser", lambda texte, use_llm=True: modes.append(use_llm) or {
+        "lang": "tn", "ecriture": "arabizi", "question_fr": "", "concepts": ["Lot", "Lieu:Sfax"], "perimetre": "afi"})
+    monkeypatch.setattr(api.agent, "reponse_par_les_outils", lambda message, concepts=None: {
+        "message": f"direct {message} {concepts}", "source": "sql", "action": None, "outils": ["rechercher_zones"]})
+    r = api.chatbot(api.Demande(message="n7eb 9at3a f Sfax", lang="fr"))
+    assert r.message == "direct n7eb 9at3a f Sfax ['Lot', 'Lieu:Sfax']" and r.lang == "tn"
+    assert modes == [False] and faux_agent == {}
+
+
+def test_bonjour_recoit_l_accueil_sans_modele(faux_agent):
+    for salut in ("Bonjour", "bonjour Dalila !", "3aslema", "السلام عليكم"):
+        r = api.chatbot(api.Demande(message=salut, lang="fr"))
+        assert "je suis Dalila" in r.message and r.source == "regle"
+    assert faux_agent == {}

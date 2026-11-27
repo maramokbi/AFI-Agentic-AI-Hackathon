@@ -63,3 +63,8 @@ redaction:
   # Labess-7b-chat. Vide = aucun : arabe standard si la question est en lettres arabes,
   # français si elle est en arabizi (le tunisien de qwen2.5:7b est illisible).
   modele_dialecte:
+
+agent:
+  # Vitesse (mesuré le 27/11 sur un PC sans carte graphique : 72 à 84 s par question avant).
+  filets_d_abord: true          # demande claire (zone, lieu, surface, service) : les outils répondent sans le modèle
+  reponse_directe: true         # après un outil réussi, pas de second appel au modèle pour une phrase d'introduction

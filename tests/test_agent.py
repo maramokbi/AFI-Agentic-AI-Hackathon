@@ -26,6 +26,8 @@ def fausses_donnees(monkeypatch):
     })
     monkeypatch.setattr(agent, "RECHERCHE_DOCUMENTS", False)
     monkeypatch.setattr(agent, "SUR_BASE", False)   # noms de zones lus dans tests/csv
+    # Ces tests vérifient la boucle avec le modèle : la voie rapide est testée à part, plus bas.
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": False, "reponse_directe": False})
 
 
 # --- Corrections après l'inspection du 28/11 (défauts vus avec le vrai Qwen) -------------
@@ -347,10 +349,15 @@ def test_tous_les_chiffres_viennent_des_outils(monkeypatch):
 # --- Étape 6 : mode dégradé --------------------------------------------------------------
 
 def test_mode_degrade_si_ollama_ne_repond_pas(monkeypatch):
+    """Sans modèle : les outils répondent si la demande est claire, sinon un message honnête."""
     brancher(monkeypatch, TimeoutError("30 s dépassées"))
-    r = agent.repondre("Comment obtenir une attestation de mainlevée ?")
-    assert r["source"] == "faq"
-    assert "mainlevée" in r["message"] and "Source :" in r["message"]
+    r = agent.repondre("Parle-moi de El Krib")
+    assert r["source"] == "sql" and "[[ZONE:931803:El Krib]]" in r["message"]
+
+    r = agent.repondre("Que pensez-vous de mon projet ?")
+    assert r["source"] == "regle" and r["outils"] == []
+    assert "Je n'arrive pas à répondre" in r["message"] and "factice" not in r["message"]
+    assert "chatbot_connaissances:26" in r["message"]            # le contact de l'AFI est donné
 
 
 def test_ollama_lache_apres_un_outil_on_garde_le_resultat(monkeypatch):
@@ -363,3 +370,35 @@ def test_ollama_lache_apres_un_outil_on_garde_le_resultat(monkeypatch):
 
 def test_le_delai_ollama_est_de_30_secondes():
     assert agent.DELAI_OLLAMA_S == 30 and agent.TOURS_MAX == 5
+
+
+# --- Voie rapide : les outils répondent sans le modèle (corrections du 27/11) -------------
+
+@pytest.fixture
+def voie_rapide(monkeypatch):
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    return brancher(monkeypatch, texte("Le modèle ne doit pas être appelé."))
+
+
+def test_demande_claire_sans_appeler_le_modele(voie_rapide):
+    """Mesuré : 72 à 84 s par question avec le modèle, pour une réponse que les outils donnent seuls."""
+    assert agent.repondre("Parle-moi de El Krib")["outils"] == ["details_zone"]
+    assert agent.repondre("Quels lots à El Krib ?")["outils"] == ["lister_lots"]   # les lots, pas la fiche
+    r = agent.repondre("n7eb 9at3a 3000 m2 f Sfax", concepts=["Vouloir", "Lot", "Lieu:Sfax", "Surface:3000"])
+    assert r["source"] == "sql" and "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"]
+    assert agent.repondre("Comment contacter l'AFI ?")["outils"] == ["contact_afi"]
+    assert voie_rapide.appels == []
+
+
+def test_demande_floue_passe_par_le_modele(voie_rapide):
+    assert agent.reponse_par_les_outils("Je cherche un lot", ["Chercher", "Lot"]) is None   # aucun critère
+    agent.repondre("Que pouvez-vous faire pour moi ?")
+    assert len(voie_rapide.appels) == 1
+
+
+def test_pas_de_second_appel_apres_un_outil_reussi(monkeypatch):
+    """Vu : le second appel (phrase d'introduction) dépassait 30 s à chaque fois."""
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    faux = brancher(monkeypatch, outil("rechercher_zones", gouvernorat="Sfax"), texte("Voici les zones."))
+    r = agent.repondre("Qu'avez-vous de moins cher dans le sud ?")
+    assert len(faux.appels) == 1 and "[[ZONE:999001:Zone Exemple Sfax A]]" in r["message"]

@@ -341,40 +341,36 @@ def chiffres_verifies(texte: str, resultats: list[dict]) -> bool:
 
 # --- 6. Mode dégradé ---------------------------------------------------------------------
 
-# FAQ FACTICE de 3 réponses, en attendant rechercher(q, k) de P2 (tâche M2).
-# À remplacer par l'import de la fonction de P2 dès qu'elle est poussée.
-_FAQ_FACTICE = [
-    {"texte": "FAQ factice : pour acheter un lot, déposez un dossier auprès de l'AFI.",
-     "source": "faq_factice:1", "url": None},
-    {"texte": "FAQ factice : l'attestation de mainlevée se demande auprès de l'AFI.",
-     "source": "faq_factice:2", "url": None},
-    {"texte": "FAQ factice : pour toute question, contactez un conseiller de l'AFI.",
-     "source": "faq_factice:3", "url": None},
-]
+MESSAGE_INDISPONIBLE = (
+    "Je n'arrive pas à répondre à cette question pour le moment. Vous pouvez la reformuler, "
+    "ou contacter un conseiller de l'AFI. [[CHOIX:Contacter l'AFI]]"
+)
 
 
 def rechercher(q: str, k: int = 5) -> list[dict]:
-    """rechercher(q, k) de P2 si son modèle de recherche est installé, sinon la FAQ factice."""
-    if RECHERCHE_DOCUMENTS:
-        try:
-            from donnees.recherche import rechercher as rechercher_p2
-            return rechercher_p2(q, k)
-        except Exception:
-            pass   # base arrêtée ou modèle absent : on retombe sur la FAQ factice
-    mots = set(re.findall(r"\w{4,}", q.lower()))
-    return sorted(
-        _FAQ_FACTICE,
-        key=lambda m: len(mots & set(re.findall(r"\w{4,}", m["texte"].lower()))),
-        reverse=True,
-    )[:k]
+    """rechercher(q, k) de P2 si son modèle de recherche est installé, sinon rien."""
+    if not RECHERCHE_DOCUMENTS:
+        return []
+    try:
+        from donnees.recherche import rechercher as rechercher_p2
+        return rechercher_p2(q, k)
+    except Exception:
+        return []   # base arrêtée ou modèle absent
 
 
-def reponse_degradee(question: str) -> dict:
-    morceaux = rechercher(question, 1)
-    if not morceaux:
-        return {"message": MESSAGE_SANS_INFORMATION, "source": "faq", "action": None}
-    m = morceaux[0]
-    return {"message": f"{m.get('texte', '')}\nSource : {m.get('source', '')}", "source": "faq", "action": None}
+def reponse_degradee(question: str, concepts: Optional[list[str]] = None) -> dict:
+    """Le modèle ne répond pas : les outils d'abord, puis les documents de P2, sinon un message
+    honnête avec le contact de l'AFI. Jamais de texte inventé."""
+    par_outils = reponse_par_les_outils(question, concepts)
+    if par_outils is not None:
+        return par_outils
+    morceaux = [m for m in rechercher(question, 1) if m.get("verdict") != "hors_sujet" and m.get("texte")]
+    if morceaux:
+        m = morceaux[0]
+        return {"message": f"{m['texte']}\nSource : {m.get('source', '')}",
+                "source": "faq", "action": None, "outils": []}
+    corps = "\n\n".join(p for p in (MESSAGE_INDISPONIBLE, _contact()) if p)
+    return {"message": corps, "source": "regle", "action": None, "outils": []}
 
 
 # --- 3. La boucle ------------------------------------------------------------------------
@@ -461,9 +457,11 @@ def zones_citees(texte: str) -> list[int]:
 
 _DOMAINE = re.compile(
     r"\bzones?\b|\blots?\b|terrain|parcelle|\bprix\b|surface|superficie|\bafi\b|industri|gouvernorat|"
-    r"compar|incitation|incentive|investi|hectare|m²|\bm2\b|cahier des charges", re.I)
+    r"compar|incitation|incentive|investi|hectare|m²|\bm2\b|cahier des charges|"
+    r"\bchers?\b|\bch[èe]res?\b|co[ûu]t|tarif|achat|acheter|usine|implant", re.I)
 _COMPARAISON = re.compile(r"compar|\bvs\b|versus|diff[ée]rence|\bou\b|laquelle|lequel|mieux|meilleur", re.I)
 _REGLES = re.compile(r"autoris|interdit|activit|hauteur|\bcos\b|\bcuf\b|retrait|cl[ôo]ture|r[èe]gle|construi", re.I)
+_CONTACT = re.compile(r"contact|joindre|appeler|t[ée]l[ée]phone|e-?mail|\bfax\b|adresse de l.afi|un conseiller", re.I)
 _INCITATION = re.compile(r"\b(?:incitations?|incentives?|avantages?|subventions?|primes?|exon[ée]rations?)\b", re.I)
 _PROMESSE = re.compile(r"`|\boutils?\b|patienter|je vais (?:chercher|utiliser|rechercher|consulter|vérifier)", re.I)
 NOTE_INCITATIONS = ("Zones classées « développement régional » dans les données de l'AFI. "
@@ -489,14 +487,18 @@ def indices_de_recherche(concepts: Optional[list[str]]) -> dict:
     return indices
 
 
-def filets(message: str, concepts: Optional[list[str]] = None) -> list[tuple[str, dict]]:
-    """Qwen n'a appelé aucun outil utile : le code lance lui-même l'outil évident.
+def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False) -> list[tuple[str, dict]]:
+    """Le code lance lui-même l'outil évident, sans le modèle.
 
     Ordre : service de l'AFI, comparaison de zones, zone citée, incitations, recherche par critères.
+    net=True : il faut un vrai critère (lieu, surface, commodité, incitation) ; le seul mot
+    « lot » ne suffit pas à lancer une recherche.
     Renvoie [(nom de l'outil, résultat)] ou une liste vide.
     """
     if _SERVICE_INDICES.search(message):
         return [("service_afi", executer_outil("service_afi", {"nom": message}))]
+    if _CONTACT.search(message):
+        return [("contact_afi", executer_outil("contact_afi", {}))]
 
     zones = zones_citees(message)
     if len(zones) >= 2 and _COMPARAISON.search(message):
@@ -515,7 +517,7 @@ def filets(message: str, concepts: Optional[list[str]] = None) -> list[tuple[str
     incitation = "Incitation" in (concepts or []) or bool(_INCITATION.search(message))
     if incitation:
         criteres["dev_regional"] = True
-    if not (criteres or indices["lieux"] or "Lot" in (concepts or [])):
+    if not (criteres or indices["lieux"] or ("Lot" in (concepts or []) and not net)):
         return []
     for lieu in indices["lieux"] or [None]:          # P1 donne parfois deux écritures du même lieu
         resultat = executer_outil("rechercher_zones", criteres | ({"gouvernorat": lieu} if lieu else {}))
@@ -650,6 +652,10 @@ MESSAGE_HORS_SUJET = (
     "Je suis Dalila, l'assistante de l'AFI. Je réponds aux questions sur les zones industrielles, "
     "les lots et les services de l'AFI. Cette question sort de ce cadre. [[CHOIX:Contacter l'AFI]]"
 )
+MESSAGE_ACCUEIL = (
+    "Bonjour, je suis Dalila, l'assistante de l'AFI. Je peux vous aider à trouver une zone "
+    "industrielle, un lot ou un service de l'AFI. Que cherchez-vous ? [[CHOIX:Contacter l'AFI]]"
+)
 MESSAGE_SUSPECT = (
     "Je ne peux pas suivre cette demande. Je peux vous renseigner sur les zones industrielles, "
     "les lots et les services de l'AFI. [[CHOIX:Zones disponibles]]"
@@ -677,65 +683,18 @@ def note_contexte(contexte: Optional[dict]) -> str:
             "utilise ce code dans les outils.")
 
 
-def repondre(message: str, history: Optional[list[dict]] = None,
-             contexte: Optional[dict] = None, concepts: Optional[list[str]] = None) -> dict:
-    """Répond à une question en français. Renvoie message, source, action et les outils appelés.
+def reglages_agent() -> dict:
+    """Section « agent » de config.yaml, avec ses valeurs par défaut."""
+    reglages = {"filets_d_abord": True, "reponse_directe": True}
+    try:
+        reglages.update(_config().get("agent") or {})
+    except Exception:
+        pass
+    return reglages
 
-    concepts : concepts repérés par normaliser() de P1 (« Lieu:Sfax », « Surface:3000 »...),
-    utilisés par les filets quand Qwen n'appelle aucun outil.
-    """
-    messages = [{"role": "system", "content": CONSIGNES}]
-    if note_contexte(contexte):
-        messages.append({"role": "system", "content": note_contexte(contexte)})
-    messages += [{"role": h["role"], "content": h["content"]} for h in (history or [])]
-    messages.append({"role": "user", "content": message})
 
-    client = _client()
-    modele = _config()["modele"]["nom"]
-    appels: list[tuple[str, dict]] = []   # (nom de l'outil, résultat)
-    texte = ""
-
-    for _ in range(TOURS_MAX):
-        try:
-            reponse = client.chat(
-                model=modele, messages=messages, tools=OUTILS,
-                options=OPTIONS, keep_alive=GARDER_EN_MEMOIRE,
-            )
-        except Exception:
-            # Étape 6 : Ollama ne répond pas (délai de 30 s dépassé, service arrêté...).
-            if appels:
-                break   # un outil a déjà répondu : on répond avec le gabarit seul
-            return reponse_degradee(message) | {"outils": []}
-
-        demandes = reponse.message.tool_calls or []
-        if not demandes:
-            texte = (reponse.message.content or "").strip()
-            break
-
-        messages.append({
-            "role": "assistant",
-            "content": reponse.message.content or "",
-            "tool_calls": [
-                {"function": {"name": d.function.name, "arguments": dict(d.function.arguments or {})}}
-                for d in demandes
-            ],
-        })
-        for d in demandes:
-            resultat = executer_outil(d.function.name, d.function.arguments)
-            appels.append((d.function.name, resultat))
-            messages.append({
-                "role": "tool",
-                "tool_name": d.function.name,
-                "content": json.dumps(resultat, ensure_ascii=False, default=str),
-            })
-
-    # Filets : aucun outil n'a réussi (Qwen n'en a appelé aucun, ou s'est trompé d'outil).
-    # Le code lance lui-même l'outil évident : service, comparaison, zone citée, recherche.
-    if not any(r.get("ok") for _, r in appels):
-        secours = filets(message, concepts)
-        if secours:
-            appels, texte = secours, ""
-
+def _composer(texte: str, appels: list[tuple[str, dict]]) -> dict:
+    """Assemble la réponse : phrase du modèle (contrôlée) + textes écrits par les gabarits."""
     # Un même outil appelé deux fois avec le même résultat ne s'affiche qu'une fois.
     listes = "\n\n".join(dict.fromkeys(g for g in (gabarit(nom, r) for nom, r in appels) if g))
     resultats = [r for _, r in appels]
@@ -764,3 +723,91 @@ def repondre(message: str, history: Optional[list[dict]] = None,
         "action": None,
         "outils": [nom for nom, _ in appels],
     }
+
+
+def reponse_par_les_outils(message: str, concepts: Optional[list[str]] = None) -> Optional[dict]:
+    """Réponse SANS appeler le modèle, quand la demande est claire (zone citée, lieu, surface,
+    service, comparaison...). Renvoie None si le code ne sait pas quel outil lancer.
+
+    Mesuré le 27/11 sur un PC sans carte graphique : une question passait 70 à 85 s dans
+    trois ou quatre appels au modèle, pour une réponse que les outils donnent en moins d'1 s.
+    """
+    secours = filets(message, concepts, net=True)
+    if not secours or not any(r.get("ok") or r.get("choix_services") for _, r in secours):
+        return None
+    return _composer("", secours)
+
+
+def repondre(message: str, history: Optional[list[dict]] = None,
+             contexte: Optional[dict] = None, concepts: Optional[list[str]] = None) -> dict:
+    """Répond à une question en français. Renvoie message, source, action et les outils appelés.
+
+    concepts : concepts repérés par normaliser() de P1 (« Lieu:Sfax », « Surface:3000 »...).
+    Réglages (config.yaml, section agent) :
+    - filets_d_abord : si la demande est claire, les outils répondent sans appeler le modèle ;
+    - reponse_directe : après un outil réussi, on répond sans redemander une phrase au modèle.
+    """
+    reglages = reglages_agent()
+    if reglages["filets_d_abord"]:
+        directe = reponse_par_les_outils(message, concepts)
+        if directe is not None:
+            return directe
+
+    messages = [{"role": "system", "content": CONSIGNES}]
+    if note_contexte(contexte):
+        messages.append({"role": "system", "content": note_contexte(contexte)})
+    messages += [{"role": h["role"], "content": h["content"]} for h in (history or [])]
+    messages.append({"role": "user", "content": message})
+
+    client = _client()
+    modele = _config()["modele"]["nom"]
+    appels: list[tuple[str, dict]] = []   # (nom de l'outil, résultat)
+    texte = ""
+
+    for _ in range(TOURS_MAX):
+        try:
+            reponse = client.chat(
+                model=modele, messages=messages, tools=OUTILS,
+                options=OPTIONS, keep_alive=GARDER_EN_MEMOIRE,
+            )
+        except Exception:
+            # Étape 6 : Ollama ne répond pas (délai de 30 s dépassé, service arrêté...).
+            if appels:
+                break   # un outil a déjà répondu : on répond avec le gabarit seul
+            return reponse_degradee(message, concepts)
+
+        demandes = reponse.message.tool_calls or []
+        if not demandes:
+            texte = (reponse.message.content or "").strip()
+            break
+
+        messages.append({
+            "role": "assistant",
+            "content": reponse.message.content or "",
+            "tool_calls": [
+                {"function": {"name": d.function.name, "arguments": dict(d.function.arguments or {})}}
+                for d in demandes
+            ],
+        })
+        for d in demandes:
+            resultat = executer_outil(d.function.name, d.function.arguments)
+            appels.append((d.function.name, resultat))
+            messages.append({
+                "role": "tool",
+                "tool_name": d.function.name,
+                "content": json.dumps(resultat, ensure_ascii=False, default=str),
+            })
+
+        # Un outil a réussi et son gabarit porte la réponse : inutile de redemander une phrase
+        # au modèle (ce second appel dépassait 30 s à chaque fois, pour un texte ensuite retiré).
+        if reglages["reponse_directe"] and any(r.get("ok") and gabarit(n, r) for n, r in appels):
+            break
+
+    # Filets : aucun outil n'a réussi (Qwen n'en a appelé aucun, ou s'est trompé d'outil).
+    # Le code lance lui-même l'outil évident : service, comparaison, zone citée, recherche.
+    if not any(r.get("ok") for _, r in appels):
+        secours = filets(message, concepts)
+        if secours:
+            appels, texte = secours, ""
+
+    return _composer(texte, appels)

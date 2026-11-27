@@ -393,8 +393,13 @@ def normaliser(texte, use_llm=True):
         concepts.append(f"Surface:{surface}")
 
     injection = bool(INJECTION.search(texte))
-    question_fr = (reformuler(texte, texte_conv, lang, concepts, surface)
-                   if use_llm else gabarit_fr(concepts, surface))
+    if use_llm and lang == "fr" and ecriture == "latin":
+        # Une question déjà en français n'est pas réécrite : cet appel au modèle prenait
+        # 17 à 25 s (mesuré le 27/11 sur un PC sans carte graphique).
+        question_fr = texte
+    else:
+        question_fr = (reformuler(texte, texte_conv, lang, concepts, surface)
+                       if use_llm else gabarit_fr(concepts, surface))
 
     if injection:
         perimetre = "suspect"
