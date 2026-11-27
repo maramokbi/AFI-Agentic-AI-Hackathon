@@ -59,12 +59,17 @@ def test_question_de_suite():
 
 @pytest.mark.parametrize("question", [
     "Quels documents faut-il pour une attestation ?", "Le prix du m2 à Sousse", "Sfax ?", "3000 m2",
-    "Which plots are available?",
 ])
 def test_pas_d_appel_au_modele_quand_les_mots_suffisent(question, sans_modele_ni_base):
     c = normaliser(question)
     assert c["perimetre"] == "afi"
     assert sans_modele_ni_base == []                 # ni langue, ni périmètre, ni reformulation
+
+
+def test_question_etrangere_seulement_traduite(sans_modele_ni_base):
+    c = normaliser("Which plots are available?")
+    assert c["lang"] == "en" and c["perimetre"] == "afi"
+    assert len(sans_modele_ni_base) == 1             # la traduction en français, rien d'autre
 
 
 def test_le_modele_reste_le_dernier_recours(sans_modele_ni_base):
