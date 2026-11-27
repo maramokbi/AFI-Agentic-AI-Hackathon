@@ -1,0 +1,6 @@
+id,code_zone,com_id,zc_libelle_arabe,zc_libelle_francais,zc_distance,zc_unite,value,created_at,updated_at
+1,931803,2,,Port Exemple,140,km,,,
+2,999001,2,,Port Exemple,25,km,,,
+3,999001,4,,A1,5,km,,,
+4,999002,1,,Aéroport Exemple,10,km,,,
+5,999004,3,,Gare Exemple,3,km,,,

@@ -1,0 +1,6 @@
+id,question,reponse,mots_cles,lang,reponse_directe,actif,nb_utilisations,source_log_id,created_by,created_at,updated_at
+12,Conditions de vente des lots (EXEMPLE),Réponse fictive : conditions de vente d'exemple.,"conditions de vente, conditions",toutes,0,1,0,,,,
+18,Comment obtenir une attestation de situation foncière (EXEMPLE) ?,Réponse fictive : pièces et frais d'exemple.,"attestation de situation foncière, certificat",toutes,0,1,0,,,,
+23,Comment obtenir une attestation de mainlevée (EXEMPLE) ?,Réponse fictive : démarche d'exemple.,"mainlevée, main levée",toutes,0,1,0,,,,
+26,Comment contacter l'AFI (EXEMPLE) ?,"Réponse fictive : téléphone 00 000 000, e-mail exemple@exemple.invalid, adresse fictive.","contact, contacter, téléphone",toutes,0,1,0,,,,
+39,Qu'est-ce que l'AFI (EXEMPLE) ?,Réponse fictive : présentation d'exemple.,"présentation, attestation de présentation",toutes,0,1,0,,,,
