@@ -98,6 +98,20 @@ Sortie : une liste triée du meilleur au moins bon.
 `origine` vaut `cahier_charges`, `connaissance` (FAQ), `source_web` ou `fiche_zone`. Les chiffres se citent
 depuis `texte` (l'original), jamais depuis `texte_fr`.
 
+Chaque résultat a aussi `url_page` : le lien qui ouvre le PDF **à la page du passage**
+(`…pdf#page=34`), à mettre dans la balise `[[PDF:url_page:libellé]]`. Les cahiers sont des scans
+sans couche texte : on ne peut pas surligner la phrase dans le PDF ; ouvrir la bonne page et citer
+la phrase exacte est la version fiable.
+
+**`rechercher(q, k)`** : la même recherche au format qu'attend déjà l'agent P3
+(`agent.agent.rechercher`, mode dégradé). Il suffit de remplacer la FAQ factice par
+`from donnees.recherche import rechercher`.
+```json
+[{"texte": "…", "source": "CC-Gabes-2005.pdf — Article 11 : Hauteur maximale des constructions (p. 34)",
+  "url": "https://…/CC-Gabes-2005.pdf", "url_page": "https://…/CC-Gabes-2005.pdf#page=34",
+  "page": 34, "origine": "cahier_charges", "code_zone": 931101, "score": 0.08}]
+```
+
 **`regles_zone`** : les règles d'urbanisme d'une zone, sans recherche.
 
 ```python
@@ -254,6 +268,14 @@ powershell -ExecutionPolicy Bypass -File donnees\partager_base.ps1 importer
 ```
 Le fichier ne contient que le schéma `dalila` (aucun nom de promoteur). Il va dans le dépôt
 **privé** ; ne jamais le publier ailleurs (données de l'AFI).
+
+## Audit des données
+
+`python mesures/audit_donnees.py` → `mesures/audit_donnees.md` : 23 contrôles contre `afi.sql`
+(nombres et valeurs des zones et des lots identiques, aucun nom de promoteur ni colonne promoteur,
+disponibilités = chiffres du chatbot AFI, toutes les pages en base, vecteurs valides, aucune balise
+HTML ni passage vide, chaque règle retrouvée mot pour mot dans sa page, chaque lien PDF qui s'ouvre).
+À relancer après tout import ou grosse correction.
 
 ## Règles par zone (B1)
 

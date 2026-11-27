@@ -210,3 +210,18 @@ def test_reranker_reclasse_et_favorise_la_zone(monkeypatch):
     res = recherche.reclasser("hauteur maximale", passages, code_zone=3)
     assert res[0]["code_zone"] == 2 and res[0]["score_reranker"] == 0.9
     assert res[1]["code_zone"] == 3  # 0,2 + bonus de zone passe devant l'autre 0,2
+
+
+def test_lien_page_pdf():
+    from donnees.recherche import lien_page
+    c = {"url": "https://www.afi.nat.tn/x.pdf", "origine": "cahier_charges", "page_debut": 34}
+    assert lien_page(c) == "https://www.afi.nat.tn/x.pdf#page=34"
+    assert lien_page({"url": None, "origine": "connaissance", "page_debut": None}) is None
+
+
+@base
+def test_rechercher_format_p3():
+    from donnees.recherche import rechercher
+    res = rechercher("comment obtenir une attestation de mainlevée", 3)
+    assert 0 < len(res) <= 3
+    assert {"texte", "source", "url", "url_page", "page", "origine", "code_zone", "score"} <= set(res[0])

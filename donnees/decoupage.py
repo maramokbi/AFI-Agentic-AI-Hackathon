@@ -167,34 +167,43 @@ def regrouper(texte: str, taille: int, chevauchement: int) -> list[str]:
 
 
 def remplacer_chunks(cur, origine: str, origine_id: int, nouveaux: list[dict]) -> int:
-    """Remplace les chunks d'une origine. Garde les vecteurs des chunks inchangés."""
-    cur.execute("SELECT rang, empreinte FROM dalila.chunks WHERE origine = %s AND origine_id = %s",
-                (origine, origine_id))
-    anciens = dict(cur.fetchall())
+    """Remplace les chunks d'une origine. Renvoie le nombre de passages dont le TEXTE a changé.
+
+    Le vecteur suit le texte, pas la position : un passage inchangé mais décalé (un passage
+    supprimé avant lui) garde son vecteur et sa traduction ; seul un texte nouveau est recalculé.
+    """
+    cur.execute("""SELECT rang, empreinte, embedding, embedding_orig, texte_fr, traduction_ok
+                   FROM dalila.chunks WHERE origine = %s AND origine_id = %s""", (origine, origine_id))
+    lignes = cur.fetchall()
+    anciens = {rang: e for rang, e, *_ in lignes}
+    acquis = {e: reste for _, e, *reste in lignes if reste[0] is not None}  # empreinte -> vecteurs, traduction
     modifies = 0
     for rang, c in enumerate(nouveaux):
         e = empreinte(c.get("titre"), c["texte"])
         if anciens.pop(rang, None) == e:
             continue
-        modifies += 1
         langue = detecter_langue(c["texte"])
+        emb, emb_orig, texte_fr, trad_ok = acquis.get(e, (None, None, None, None))
+        if emb is None:
+            modifies += 1
+            texte_fr = c["texte"] if langue == "fr" else None
         cur.execute(
             """INSERT INTO dalila.chunks (origine, origine_id, rang, code_zone, page_debut, page_fin, titre,
                                           texte, langue, texte_fr, traduction_ok, url, empreinte,
                                           embedding, embedding_orig, maj)
                VALUES (%(origine)s, %(origine_id)s, %(rang)s, %(code_zone)s, %(page_debut)s, %(page_fin)s,
-                       %(titre)s, %(texte)s, %(langue)s, %(texte_fr)s, NULL, %(url)s, %(empreinte)s,
-                       NULL, NULL, now())
+                       %(titre)s, %(texte)s, %(langue)s, %(texte_fr)s, %(trad_ok)s, %(url)s, %(empreinte)s,
+                       %(emb)s, %(emb_orig)s, now())
                ON CONFLICT (origine, origine_id, rang) DO UPDATE SET
                  code_zone = excluded.code_zone, page_debut = excluded.page_debut,
                  page_fin = excluded.page_fin, titre = excluded.titre, texte = excluded.texte,
-                 langue = excluded.langue, texte_fr = excluded.texte_fr, traduction_ok = NULL,
+                 langue = excluded.langue, texte_fr = excluded.texte_fr, traduction_ok = excluded.traduction_ok,
                  url = excluded.url, empreinte = excluded.empreinte,
-                 embedding = NULL, embedding_orig = NULL, maj = now()""",
+                 embedding = excluded.embedding, embedding_orig = excluded.embedding_orig, maj = now()""",
             dict(origine=origine, origine_id=origine_id, rang=rang, code_zone=c.get("code_zone"),
                  page_debut=c.get("page_debut"), page_fin=c.get("page_fin"), titre=c.get("titre"),
-                 texte=c["texte"], langue=langue, texte_fr=c["texte"] if langue == "fr" else None,
-                 url=c.get("url"), empreinte=e),
+                 texte=c["texte"], langue=langue, texte_fr=texte_fr, trad_ok=trad_ok,
+                 url=c.get("url"), empreinte=e, emb=emb, emb_orig=emb_orig),
         )
     if anciens:
         cur.execute("DELETE FROM dalila.chunks WHERE origine = %s AND origine_id = %s AND rang = ANY(%s)",
@@ -236,7 +245,23 @@ def chunks_document(cur, document_id: int) -> list[dict]:
                 fusion[-1] = (t_prec or titre, m_prec + morceaux)
                 continue
         fusion.append((titre, list(morceaux)))
+    # un titre seul (« ## INTRODUCTION » en bas de page, son texte ailleurs) n'est pas un passage :
+    # il est collé à la section suivante (ou à la précédente s'il est le dernier)
+    complet: list[tuple[str | None, list[tuple[int, str]]]] = []
+    en_attente: list[tuple[int, str]] = []
     for titre, morceaux in fusion:
+        morceaux = en_attente + morceaux
+        en_attente = []
+        if sum(len(c.strip()) for _, c in morceaux) - len((titre or "").strip()) < 40:
+            en_attente = morceaux
+            continue
+        complet.append((titre, morceaux))
+    if en_attente:
+        if complet:
+            complet[-1] = (complet[-1][0], complet[-1][1] + en_attente)
+        else:
+            complet.append((None, en_attente))
+    for titre, morceaux in complet:
         texte = "\n\n".join(c for _, c in morceaux)
         for partie in regrouper(texte, r["taille_chunk"], r["chevauchement"]):
             resultat.append(dict(code_zone=code_zone, page_debut=morceaux[0][0], page_fin=morceaux[-1][0],

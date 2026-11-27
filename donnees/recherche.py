@@ -86,6 +86,17 @@ def reclasser(question: str, passages: list[dict], code_zone: int | None = None)
     return sorted(passages, key=lambda p: p["score"], reverse=True)
 
 
+def lien_page(c: dict) -> str | None:
+    """Lien qui ouvre le PDF à la page du passage (#page=N, compris par les lecteurs PDF des navigateurs).
+
+    Les cahiers sont des scans sans couche texte : impossible de surligner la phrase dans le PDF
+    lui-même ; ouvrir la bonne page et citer la phrase exacte est la version fiable.
+    """
+    if c.get("url") and c.get("origine") == "cahier_charges" and c.get("page_debut"):
+        return f"{c['url']}#page={c['page_debut']}"
+    return c.get("url")
+
+
 def citation(c: dict) -> str:
     if c["origine"] == "cahier_charges":
         pages = f"p. {c['page_debut']}" + (f"-{c['page_fin']}" if c["page_fin"] != c["page_debut"] else "")
@@ -160,10 +171,23 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
         c = par_id[chunk_id]
         c["score"] = c["score_rrf"] = round(scores[chunk_id], 5)
         c["citation"] = citation(c)
+        c["url_page"] = lien_page(c)
         resultats.append(c)
     if avec_reranker:
         resultats = reclasser(question_fr, resultats, code_zone)
     return resultats[:k]
+
+
+def rechercher(q: str, k: int = 5, question_originale: str | None = None,
+               code_zone: int | None = None) -> list[dict]:
+    """Interface attendue par l'agent P3 (agent.agent.rechercher, tâche M2) : morceaux avec leur source.
+
+    Renvoie [{"texte", "source", "url", "url_page", "page", "origine", "code_zone", "score"}] ;
+    `source` est la citation lisible (« CC-Gabes-2005.pdf — Article 11 … (p. 34) », « FAQ AFI »…).
+    """
+    return [{"texte": r["texte"], "source": r["citation"], "url": r["url"], "url_page": r["url_page"],
+             "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"], "score": r["score"]}
+            for r in rechercher_documents(q, question_originale, code_zone, k=k)]
 
 
 if __name__ == "__main__":

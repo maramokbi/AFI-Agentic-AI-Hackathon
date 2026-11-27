@@ -21,9 +21,17 @@ from donnees.reglages import RACINE, chemin
 TABLE = RACINE / "donnees" / "sql" / "sources_pdf.csv"
 
 
+def adresse_sure(url: str) -> str:
+    """Encode les caractères non ASCII du chemin (« CC-،Kastilia… ») : lien valable partout."""
+    from urllib.parse import quote, urlsplit, urlunsplit
+
+    u = urlsplit(url)
+    return urlunsplit((u.scheme, u.netloc, quote(u.path, safe="/%"), u.query, u.fragment))
+
+
 def sources() -> dict[str, str]:
     with TABLE.open(encoding="utf8") as f:
-        return {l["fichier"]: l["url"] for l in csv.DictReader(f)}
+        return {l["fichier"]: adresse_sure(l["url"]) for l in csv.DictReader(f)}
 
 
 def telecharger() -> tuple[int, int]:
