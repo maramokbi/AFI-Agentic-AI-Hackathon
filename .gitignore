@@ -8,3 +8,32 @@ donnees/index/
 *.gguf
 *.wav
 .env
+
+# Environnements Python
+tts-pocket/
+tts-derja/
+venv/
+env/
+
+# Cache Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Fichiers temporaires
+temp-3arab-inspection/
+temp/
+tmp/
+*.tmp
+*.log
+
+# Tests audio locaux
+produit/audio_tests/
+*.wav
+
+# Sauvegardes
+*.backup
+*.bak
+
+# Modèles locaux
+models/
