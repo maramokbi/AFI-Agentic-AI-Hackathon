@@ -13,6 +13,14 @@ interface Msg {
   echange_id?: number; en_cours?: boolean; confirmees?: Record<number, "ok" | string>;
 }
 
+const ETAPES_AR: Record<string, string> = {
+  rechercher_textes: "البحث في الأمر والوثائق", lire_un_article: "قراءة الفصل", verifier_seuil: "احتساب العتبة (الفصل 50)",
+  commission_competente: "تحديد اللجنة المختصة", etat_marche: "قراءة ملف الصفقة", lister_marches: "البحث في المحفظة",
+  alertes: "احتساب الآجال", calculer_delai: "احتساب الأجل", tableau_de_bord: "احتساب المؤشرات",
+  proposer_evenement: "إعداد التسجيل (للتأكيد)", preparer_document: "إعداد مشروع الوثيقة",
+  controle: "التثبت من الأرقام والمراجع",
+};
+
 const EXEMPLES: Record<string, string[]> = {
   general: [
     "Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ?",
@@ -50,9 +58,16 @@ function Reponse({ texte }: { texte: string }) {
 }
 
 function enLigne(s: string): ReactNode[] {
-  const morceaux = s.split(/(\[[^\]]{2,90}\]|\*\*[^*]+\*\*)/g);
+  // citations entre crochets, gras, et mentions simples « l'article 72 », « art. 104 », « الفصل 51 »
+  const morceaux = s.split(/(\[[^\]]{2,90}\]|\*\*[^*]+\*\*|(?:\b[Ll]['’])?\b(?:[Aa]rticle|[Aa]rt\.)\s*\d{1,3}\b|الفصل\s*\d{1,3})/g);
   return morceaux.map((p, i) => {
+    if (!p) return null;
     if (p.startsWith("**") && p.endsWith("**")) return <strong key={i}>{p.slice(2, -2)}</strong>;
+    const simple = p.match(/^(?:[Ll]['’])?(?:[Aa]rticle|[Aa]rt\.)\s*(\d{1,3})$|^الفصل\s*(\d{1,3})$/);
+    if (simple) {
+      const n = Number(simple[1] ?? simple[2]);
+      return <Fragment key={i}> <Tampon libelle={p.trim()} numero={n} /> </Fragment>;
+    }
     if (p.startsWith("[") && p.endsWith("]")) {
       const inner = p.slice(1, -1);
       const art = inner.match(/^(?:Art(?:icle)?\.?|الفصل)\s*(\d{1,3})/i);
@@ -209,7 +224,7 @@ export function Rafik() {
                   <li key={k} className="flex items-center gap-1.5">
                     {m.en_cours && k === m.etapes!.length - 1 && !m.texte
                       ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} className="text-olive" />}
-                    {e.libelle}
+                    {langue === "ar" ? ETAPES_AR[e.outil] ?? e.libelle : e.libelle}
                   </li>
                 ))}
               </ol>
@@ -224,12 +239,17 @@ export function Rafik() {
                 <Controles c={m.controles} />
                 {!!m.propositions?.length && m.propositions.map((p, k) => (
                   <div key={k} className="rounded-md border border-saffron/60 bg-saffron-soft/60 p-3 text-[13.5px]">
-                    <p className="font-medium text-ink">À confirmer : enregistrer « {p.libelle} » le {p.date.split("-").reverse().join("/")}
-                      {" "}pour le marché {p.reference} {p.simule && <Simule />}</p>
-                    {p.detail && <p className="text-ink-2">{p.detail}</p>}
-                    <p className="mt-1 text-[12.5px] text-ink-3">Rien n'est enregistré tant que vous ne confirmez pas. Les échéances seront recalculées.</p>
+                    <p className="font-medium text-ink">
+                      {langue === "ar"
+                        ? <>للتأكيد : تسجيل «{p.libelle}» بتاريخ <span className="tnum">{p.date.split("-").reverse().join("/")}</span> للصفقة {p.reference}</>
+                        : <>À confirmer : enregistrer « {p.libelle} » le {p.date.split("-").reverse().join("/")} pour le marché {p.reference}</>}
+                      {" "}{p.simule && <Simule />}</p>
+                    {p.detail && <p className="text-ink-2" dir="auto">{p.detail}</p>}
+                    <p className="mt-1 text-[12.5px] text-ink-3">{langue === "ar"
+                      ? "لا يُسجَّل أي شيء قبل تأكيدك، ثم تُعاد احتساب الآجال."
+                      : "Rien n'est enregistré tant que vous ne confirmez pas. Les échéances seront recalculées."}</p>
                     <div className="mt-2">
-                      {m.confirmees?.[k] === "ok" ? <span className="text-olive">Enregistré. Échéances recalculées.</span>
+                      {m.confirmees?.[k] === "ok" ? <span className="text-olive">{langue === "ar" ? "تم التسجيل وأعيد احتساب الآجال." : "Enregistré. Échéances recalculées."}</span>
                         : m.confirmees?.[k] ? <span className="text-stamp">{m.confirmees[k]}</span>
                         : <Bouton onClick={() => confirmer(i, p, k)} disabled={role !== "agent_marches"}
                             title={role !== "agent_marches" ? "Seul un agent des marchés peut enregistrer une étape" : undefined}>

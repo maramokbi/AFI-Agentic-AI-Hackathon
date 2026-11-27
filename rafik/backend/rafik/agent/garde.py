@@ -160,11 +160,84 @@ def articles_cites(texte: str) -> set[int]:
     return res
 
 
+_CITATION_CROCHETS = re.compile(r"\[(?:Art(?:icle)?\.?|الفصل)\s*(\d{1,3})[^\]]*\]", re.I)
+
+
+def citations_mal_attribuees(reponse: str, extraits: dict[int, str], marge: float = 0.04) -> list[dict]:
+    """Pour chaque citation « [Art. N …] », compare le paragraphe qui la porte au texte de chaque article récupéré
+    (similarité bge-m3). Si un autre article correspond nettement mieux, la citation est mal attribuée."""
+    from ..llm import MoteurIndisponible, vecteurs
+    candidats = {n: t for n, t in extraits.items() if t and t.strip()}
+    if len(candidats) < 2:
+        return []
+    paragraphes = []
+    for ligne in (reponse or "").split("\n"):
+        for m in _CITATION_CROCHETS.finditer(ligne):
+            texte = _CITATION_CROCHETS.sub(" ", ligne).strip()
+            if len(texte) > 25:
+                paragraphes.append((int(m.group(1)), texte))
+    paragraphes = [(n, t) for n, t in paragraphes if n in candidats]
+    if not paragraphes:
+        return []
+    nums = list(candidats)
+    try:
+        vs = vecteurs([candidats[n][:1500] for n in nums] + [t for _, t in paragraphes])
+    except MoteurIndisponible:
+        return []
+    va, vp = vs[:len(nums)], vs[len(nums):]
+    grammes_art = {n: _grammes(candidats[n]) for n in nums}
+    res = []
+    for (cite, texte), v in zip(paragraphes, vp):
+        # score = moitié sens (cosinus bge-m3), moitié recouvrement littéral (n-grammes de caractères) : deux articles
+        # voisins (même sujet) ont des vecteurs proches, mais une réponse qui reprend un texte en garde les mots
+        gp = _grammes(texte)
+        sims = {n: 0.5 * sum(a * b for a, b in zip(v, w)) + 0.5 * (len(gp & grammes_art[n]) / max(len(gp), 1))
+                for n, w in zip(nums, va)}
+        meilleur = max(sims, key=sims.get)
+        if meilleur != cite and sims[meilleur] - sims[cite] > marge:
+            res.append({"cite": cite, "suggere": meilleur, "ecart": round(sims[meilleur] - sims[cite], 3)})
+    return res
+
+
+def _grammes(t: str, n: int = 5) -> set[str]:
+    from ..textnorm import normaliser
+    s = re.sub(r"[^\w]+", " ", normaliser(t or "").lower()).strip()
+    return {s[i:i + n] for i in range(max(len(s) - n + 1, 0))}
+
+
+def corriger_citations(reponse: str, erreurs: list[dict]) -> str:
+    for e in erreurs:
+        reponse = re.sub(rf"\[(Art(?:icle)?\.?|الفصل)\s*{e['cite']}\b([^\]]*)\]",
+                         lambda m: f"[{m.group(1)} {e['suggere']}{m.group(2)}]", reponse)
+    return reponse
+
+
 OUTILS_JURIDIQUES = {"rechercher_textes", "lire_un_article", "verifier_seuil", "commission_competente"}
 
 
-def controler(reponse: str, faits: str, articles_autorises: set[int], outils_appeles: list[str]) -> list[str]:
+_ECRITURES_ETRANGERES = re.compile(r"[一-鿿぀-ヿ가-힯Ѐ-ӿ֐-׿]")
+
+
+def langue_incorrecte(reponse: str, langue: str) -> str | None:
+    """Dérive de langue (le modèle passe au chinois, ou répond en français à une question arabe)."""
+    if _ECRITURES_ETRANGERES.search(reponse or ""):
+        return "La réponse contient une écriture étrangère (chinois, cyrillique…) : réponds uniquement dans la langue demandée."
+    lettres_ar = len(re.findall(r"[؀-ۿ]", reponse or ""))
+    lettres_lat = len(re.findall(r"[A-Za-zÀ-ÿ]", reponse or ""))
+    if langue in ("ar", "tn") and lettres_ar < lettres_lat * 0.6:
+        return "La question est en arabe : la réponse doit être rédigée en arabe (les citations peuvent rester en français)."
+    if langue == "fr" and lettres_ar > lettres_lat:
+        return "La question est en français : la réponse doit être rédigée en français."
+    return None
+
+
+def controler(reponse: str, faits: str, articles_autorises: set[int], outils_appeles: list[str],
+              langue: str | None = None) -> list[str]:
     problemes = []
+    if langue:
+        lg = langue_incorrecte(reponse, langue)
+        if lg:
+            problemes.append(lg)
     inconnus = nombres_inconnus(reponse, faits)
     if inconnus:
         problemes.append("Nombres ou dates absents des résultats des outils : " + ", ".join(inconnus[:8]))

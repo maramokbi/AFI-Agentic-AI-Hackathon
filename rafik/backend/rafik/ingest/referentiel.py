@@ -100,7 +100,8 @@ REGLES = [
      "dossier_complet_controle", "avis_commission_controle", "max", 20, "jours", None, "delai_avis_controle", 5, True,
      "valide",
      "Le délai court à partir de la réception d'un dossier COMPLET (complétude constatée par un agent habilité), "
-     "pas de la première transmission."),
+     "pas de la première transmission. Art. 168 : à défaut d'avis dans les 20 jours, l'avis est réputé favorable et "
+     "l'acheteur public prend une décision écrite."),
     ("CAUTION_PROV_20J", "Restitution du cautionnement provisoire au titulaire",
      "إرجاع الضمان الوقتي لصاحب الصفقة", "attribution", "reglementaire", "Art. 76 — Décret 2014-1039", 76,
      "notification", "restitution_caution_provisoire", "max", 20, "jours", None, "caution_provisoire", 5, True, "valide",

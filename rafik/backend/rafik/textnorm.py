@@ -39,6 +39,42 @@ _TN_ARABE = {
 }
 
 
+# Glossaire tunisien → français (lettres arabes et arabizi), propre au domaine des marchés. Il est ajouté en note au
+# message envoyé au modèle : un modèle généraliste de 7 milliards de paramètres comprend mal le dialecte seul.
+GLOSSAIRE_TN = {
+    # lettres arabes
+    "شكون": "qui", "شنوة": "quoi / quel", "شنوا": "quoi / quel", "قداش": "combien", "وقتاش": "quand", "كيفاش": "comment",
+    "علاش": "pourquoi", "وين": "où", "يحل": "ouvre", "حل": "ouvrir", "حلينا": "nous avons ouvert", "يقيم": "évalue",
+    "يقيمها": "les évalue", "نحب": "je veux", "عندي": "j'ai", "متاع": "de", "متع": "de", "الصفقة": "le marché",
+    "العروض": "les offres", "اليوم": "aujourd'hui", "غدوة": "demain", "البارح": "hier", "سجل": "enregistre",
+    "سجلها": "enregistre-la", "قيد": "enregistre", "قيدها": "enregistre-la", "باش": "pour / afin de", "فما": "il y a",
+    "الآجال": "les délais", "نهار": "jours", "جاتنا": "nous avons reçu", "وصلنا": "nous avons reçu",
+    "التقرير": "le rapport", "مضينا": "nous avons signé", "اللجنة": "la commission",
+    # arabizi
+    "chkoun": "qui", "chnowa": "quoi", "chnoua": "quoi", "9addech": "combien", "qaddech": "combien", "wa9tech": "quand",
+    "kifech": "comment", "3lech": "pourquoi", "win": "où", "y7el": "ouvre", "7allina": "nous avons ouvert",
+    "7alina": "nous avons ouvert", "7el": "ouvrir", "el 3oroudh": "les offres", "3oroudh": "offres", "3roudh": "offres",
+    "mta3": "de", "mte3": "de", "lyoum": "aujourd'hui", "ghodwa": "demain", "lbere7": "hier", "9ayed": "enregistre",
+    "9ayedha": "enregistre-la", "sajjel": "enregistre", "sajjelha": "enregistre-la", "nheb": "je veux",
+    "n7eb": "je veux", "3andi": "j'ai", "bech": "pour", "famma": "il y a", "safka": "marché", "sfa9a": "marché",
+    "lajna": "commission", "lajnet": "commission de", "el mora9ba": "le contrôle", "mora9ba": "contrôle",
+    "ta9yim": "évaluation", "ra2y": "avis", "ra2yha": "son avis", "nhar": "jour(s)", "jetna": "nous avons reçu",
+    "wsolna": "nous avons reçu", "taqrir": "rapport", "ta9rir": "rapport", "mdhina": "nous avons signé",
+    "el ijra2at el mobassta": "la procédure simplifiée", "mobassta": "simplifiée", "achghal": "travaux",
+}
+
+
+def glose(message: str) -> str | None:
+    """Traduction mot à mot des termes tunisiens reconnus ; None si aucun."""
+    m = normaliser_arabe((message or "").lower())
+    trouves = []
+    for mot, sens in GLOSSAIRE_TN.items():
+        cle = normaliser_arabe(mot)
+        if re.search(rf"(?<![\w]){re.escape(cle)}(?![\w])", m) and (mot, sens) not in trouves:
+            trouves.append((mot, sens))
+    return " ; ".join(f"{a} = {b}" for a, b in trouves) or None
+
+
 def detecter_langue(message: str) -> str:
     """Renvoie 'fr', 'ar' (arabe standard) ou 'tn' (tunisien, en lettres arabes ou en arabizi)."""
     m = (message or "").strip()

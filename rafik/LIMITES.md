@@ -22,9 +22,14 @@ poste de développement), connecteur TUNEPS, OCR des notes scannées, export Exc
 est choisi dans l'interface pour la démonstration). Les messages du moteur (points à vérifier) sont en français ;
 l'interface et les réponses de Rafik sont en français et en arabe.
 
-**Langue.** Le tunisien est compris par le modèle et par la recherche multilingue, mais la rédaction en dialecte
-par un modèle 7B reste perfectible ; l'arabizi est mieux traité après reformulation par le modèle qu'en recherche
-directe (voir `mesures/eval_recherche.md`).
+**Langue.** Le tunisien est compris grâce à un glossaire du domaine ajouté au message et à la recherche
+multilingue, mais la rédaction en dialecte par un modèle 7B reste perfectible ; l'arabizi est mieux traité après
+reformulation qu'en recherche directe (voir `mesures/eval_recherche.md`).
+
+**Ce que les contrôles ne voient pas.** Le code vérifie les nombres, les dates, les articles cités (existence et
+attribution au bon passage) et la langue de la réponse. Il ne détecte pas un nom propre mal traduit : en traduisant
+la rédaction arabe initiale de l'article 53, le modèle a une fois nommé l'organisme de façon inexacte (au lieu de la
+Haute Instance de la Commande Publique). Les citations restent cliquables pour vérifier le texte exact.
 
 **Avant production** : authentification AFI et habilitations par marché ; validation juridique du référentiel par
 l'administrateur juridique ; jeu de tests validé par l'AFI (scénarios de délais, jours ouvrables, suspensions,

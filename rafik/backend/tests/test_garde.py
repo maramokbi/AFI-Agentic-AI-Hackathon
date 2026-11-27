@@ -40,6 +40,28 @@ def test_nombres_inventes_detectes():
     assert garde.nombres_inconnus("Échéance le 30/12/2026.", faits) == ["2026-12-30"]
 
 
+def test_citation_mal_attribuee_detectee():
+    """Le texte de l'art. 104 présenté sous le numéro 50 doit être détecté (nécessite bge-m3 via Ollama)."""
+    from rafik.llm import disponible
+    from rafik.recherche import lire_article
+    if not disponible().get("vecteurs"):
+        pytest.skip("moteur de vecteurs indisponible")
+    ex = {n: (lire_article(n)["contenu_fr"] or "") for n in (50, 72, 104)}
+    reponse = ("[Art. 50 — Décret 2014-1039] Le règlement définitif est soumis à la commission de contrôle dans un délai "
+               "maximum de quatre-vingt-dix jours à compter de la réception définitive des prestations.")
+    mal = garde.citations_mal_attribuees(reponse, ex)
+    assert mal and mal[0]["cite"] == 50 and mal[0]["suggere"] == 104
+    assert "[Art. 104" in garde.corriger_citations(reponse, mal)
+    juste = reponse.replace("[Art. 50", "[Art. 104")
+    assert garde.citations_mal_attribuees(juste, ex) == []
+
+
+def test_derive_de_langue_detectee():
+    assert garde.langue_incorrecte("الأجل 20 يوما 责任感", "ar")
+    assert garde.langue_incorrecte("Le délai est de 20 jours.", "ar")
+    assert garde.langue_incorrecte("الأجل عشرون يوما [Art. 72 — Décret 2014-1039]", "ar") is None
+
+
 def test_citations_verifiees():
     assert garde.articles_cites("[Art. 72 — Décret 2014-1039] et الفصل 104") == {72, 104}
     p = garde.controler("Délai de 20 jours [Art. 99 — Décret 2014-1039].", '{"x": "20 jours"}', {72},

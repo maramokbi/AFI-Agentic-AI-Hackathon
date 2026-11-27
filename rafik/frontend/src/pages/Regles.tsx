@@ -94,7 +94,9 @@ export function Regles() {
 function LigneRegle({ r, admin, action }: { r: Regle; admin: boolean; action: (f: () => Promise<any>, ok: string) => void }) {
   const [just, setJust] = useState("");
   const [val, cls] = VALIDATION[r.statut_validation] ?? [r.statut_validation, "text-ink-2"];
-  const duree = r.sens === "avant" ? `${r.duree} ${r.unite === "ouvrables" ? "jours ouvrables" : "jours"} avant`
+  const sansDuree = r.duree === 0 && r.code !== "DELAI_EXECUTION";
+  const duree = sansDuree ? "aucune durée fixée par le texte"
+    : r.sens === "avant" ? `${r.duree} ${r.unite === "ouvrables" ? "jours ouvrables" : "jours"} avant`
     : r.sens === "min" ? `au moins ${r.duree} jours` : r.duree ? `${r.duree} ${r.unite === "ouvrables" ? "jours ouvrables" : "jours"}` : "durée du marché";
   return (
     <li className={`py-3 ${r.simule ? "simule-hachures" : ""}`}>
@@ -112,14 +114,14 @@ function LigneRegle({ r, admin, action }: { r: Regle; admin: boolean; action: (f
         </div>
         <div className="text-end text-[13px]">
           <p className={`font-medium ${cls}`}>{val}</p>
-          <p className="text-ink-3">{r.actif ? "Active" : "Inactive"}</p>
-          {admin && r.statut_validation !== "en_attente_note" && r.statut_validation !== "bloque_conflit" && (
+          <p className="text-ink-3">{sansDuree ? "Information" : r.actif ? "Active" : "Inactive"}</p>
+          {admin && !sansDuree && r.statut_validation !== "en_attente_note" && r.statut_validation !== "bloque_conflit" && (
             <div className="mt-2 flex flex-col items-end gap-1.5">
               {r.statut_validation === "a_verifier" && !r.actif && (
                 <input value={just} onChange={(e) => setJust(e.target.value)} placeholder="Texte qui fonde la règle"
                   className="w-56 rounded border border-line-2 px-2 py-1 text-[12.5px]" />
               )}
-              <Bouton ton={r.actif ? "danger" : "contour"} onClick={() => action(
+              <Bouton ton="contour" onClick={() => action(
                 () => api.post(`/api/regles/${r.code}/${r.actif ? "desactiver" : "activer"}`, { justification: just || null }),
                 r.actif ? "Règle désactivée." : "Règle activée.")}>
                 {r.actif ? "Désactiver" : "Activer"}

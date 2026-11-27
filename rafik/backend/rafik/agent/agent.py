@@ -18,9 +18,10 @@ from ..db import session
 from ..droits import ROLES, role_valide
 from ..llm import MoteurIndisponible, dialoguer
 from ..models import Echange
-from ..textnorm import detecter_langue, ecriture_arabizi
+from ..textnorm import detecter_langue, ecriture_arabizi, glose
 from . import garde
 from .outils import DECLARATIONS, LIBELLES_ETAPES, en_json, executer
+from .routage import appels_prealables
 
 LANGUES = {
     "fr": "français",
@@ -50,7 +51,17 @@ RÈGLES IMPÉRATIVES
 8. Pour enregistrer un événement, utilise proposer_evenement : rien n'est enregistré sans confirmation de l'utilisateur.
 9. Recopie les nombres et les dates exactement comme les outils les donnent.
 
-FORME : réponds en {langue}. Va droit au but : 3 à 10 lignes, listes courtes, pas de préambule.
+CHOIX DE L'OUTIL
+- L'utilisateur annonce qu'une étape a eu lieu (« nous avons ouvert les offres », « حلينا العروض », « 7allina »,
+  « reçu le rapport », « signé ») ou demande de l'enregistrer → proposer_evenement (date du jour si « aujourd'hui »).
+- « Qui ouvre / évalue / contrôle ? », « quelle commission ? », « شكون » → commission_competente.
+- Un montant et une procédure → verifier_seuil. Les bornes de l'article 50 sans montant → lire_un_article(50).
+- Un délai, une règle, une procédure, un article → rechercher_textes avec la question TRADUITE EN FRANÇAIS
+  (ou lire_un_article si le numéro est connu ; pour une date passée, indique date_faits).
+- Une référence de marché (06/2026, SIM-01/2025) → etat_marche. Les échéances, retards, alertes → alertes.
+
+FORME : réponds UNIQUEMENT en {langue}, sans jamais changer de langue ni d'écriture. Va droit au but : 3 à 10 lignes,
+listes courtes, pas de préambule.
 """
 
 
@@ -91,21 +102,69 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
                    echange_id=eid)
         return
 
-    ctx = {"role": role, "propositions": [], "documents": []}
+    ctx = {"role": role, "propositions": [], "documents": [], "message": message}
     messages = [{"role": "system", "content": _consignes(role, langue_redac, contexte_ui)}]
     for h in (historique or [])[-8:]:
         if h.get("role") in ("user", "assistant") and h.get("content"):
             messages.append({"role": h["role"], "content": str(h["content"])[:2000]})
-    messages.append({"role": "user", "content": message})
+    contenu = message
+    if langue == "tn":
+        g = glose(message)
+        if g:
+            contenu += f"\n\n(Note automatique — glossaire du tunisien : {g}.)"
+    messages.append({"role": "user", "content": contenu})
 
     faits = [message, str((contexte_ui or {}).get("marche") or "")]
     sources: list[dict] = []
     appels: list[dict] = []
     injection = False
     reponse = ""
+    extraits: dict[int, str] = {}  # texte de chaque article du décret vu par le modèle (contrôle d'attribution)
+
+    def noter_extraits(res: dict) -> None:
+        def ajoute(n, *t):
+            if n:
+                extraits[n] = (extraits.get(n, "") + " " + " ".join(x for x in t if x)).strip()
+        for p in res.get("passages", []) or []:
+            m = re.match(r"Art\.\s*(\d+)\s*—\s*Décret 2014-1039", p.get("reference", ""))
+            if m:
+                ajoute(int(m.group(1)), p.get("extrait_fr"), p.get("extrait_ar"))
+        m = re.match(r"Art\.\s*(\d+)\s*—\s*Décret 2014-1039", str(res.get("reference", "")))
+        if m and ("contenu_fr" in res or "contenu_ar" in res):
+            ajoute(int(m.group(1)), res.get("contenu_fr"), res.get("contenu_ar"))
+        for c in res.get("commissions", []) or []:
+            for n in re.findall(r"Art\.\s*(\d+)", c.get("fondement", "")):
+                ajoute(int(n), c.get("nom"), c.get("nom_ar"), c.get("role"))
+        if "conclusion" in res and res.get("sources"):
+            ajoute(50, res["conclusion"])
+
+    def executer_appels(liste: list[dict]):
+        """Exécute des appels d'outils, assainit les résultats et les ajoute à la conversation (générateur d'étapes)."""
+        nonlocal injection
+        messages.append({"role": "assistant", "content": "",
+                         "tool_calls": [{"function": {"name": a["nom"], "arguments": a["arguments"]}} for a in liste]})
+        for a in liste:
+            yield _evt("etape", outil=a["nom"], libelle=LIBELLES_ETAPES.get(a["nom"], a["nom"]), arguments=a["arguments"])
+            res = executer(a["nom"], a["arguments"], ctx)
+            res, vu = garde.assainir_resultat(res)
+            injection |= vu
+            noter_extraits(res)
+            srcs = [s for s in res.get("sources", []) if s]
+            sources.extend(srcs)
+            appels.append({"outil": a["nom"], "arguments": a["arguments"], "erreur": res.get("erreur")})
+            charge = {k: v for k, v in res.items() if k != "sources"}
+            charge["sources_a_citer"] = [s["reference"] for s in srcs]
+            js = en_json(charge)
+            faits.append(js)
+            messages.append({"role": "tool", "content": js[:12000], "tool_name": a["nom"]})
+
+    # RAG systématique : le code lance d'abord les outils évidents (recherche dans les textes au minimum)
+    prealables = [{"nom": n, "arguments": a} for n, a in appels_prealables(message, contexte_ui)]
+    if prealables and not _SALUTATIONS.match(message):
+        yield from executer_appels(prealables)
     try:
         relance_outil = False
-        for _tour in range(6):
+        for _tour in range(5):
             rep = dialoguer(messages, DECLARATIONS)
             if not rep["appels"]:
                 reponse = rep["contenu"].strip()
@@ -117,23 +176,14 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
                                                                 "puis réponds."})
                     continue
                 break
-            messages.append({"role": "assistant", "content": rep["contenu"],
-                             "tool_calls": [{"function": {"name": a["nom"], "arguments": a["arguments"]}}
-                                            for a in rep["appels"]]})
-            for a in rep["appels"]:
-                yield _evt("etape", outil=a["nom"], libelle=LIBELLES_ETAPES.get(a["nom"], a["nom"]),
-                           arguments=a["arguments"])
-                res = executer(a["nom"], a["arguments"], ctx)
-                res, vu = garde.assainir_resultat(res)
-                injection |= vu
-                srcs = [s for s in res.get("sources", []) if s]
-                sources.extend(srcs)
-                appels.append({"outil": a["nom"], "arguments": a["arguments"], "erreur": res.get("erreur")})
-                charge = {k: v for k, v in res.items() if k != "sources"}
-                charge["sources_a_citer"] = [s["reference"] for s in srcs]
-                js = en_json(charge)
-                faits.append(js)
-                messages.append({"role": "tool", "content": js[:12000], "tool_name": a["nom"]})
+            # le modèle ne relance pas un outil déjà exécuté avec les mêmes arguments
+            nouveaux = [a for a in rep["appels"]
+                        if not any(x["outil"] == a["nom"] and x["arguments"] == a["arguments"] for x in appels)]
+            if not nouveaux:
+                messages.append({"role": "user", "content": "Les résultats de ces outils sont déjà ci-dessus : rédige "
+                                                            "maintenant la réponse."})
+                continue
+            yield from executer_appels(nouveaux)
         else:
             reponse = reponse or ""
     except MoteurIndisponible:
@@ -148,7 +198,14 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
     autorises = {s["article"] for s in sources if s.get("article")}
     tous_faits = "\n".join(faits)
     noms_outils = [a["outil"] for a in appels]
-    problemes = garde.controler(reponse, tous_faits, autorises, noms_outils)
+    def attribution(texte: str) -> tuple[list[dict], list[str]]:
+        mal = garde.citations_mal_attribuees(texte, extraits)
+        return mal, [f"Citation mal attribuée : le passage cité [Art. {e['cite']}] correspond au texte de l'article "
+                     f"{e['suggere']} ; cite [Art. {e['suggere']} — Décret 2014-1039]" for e in mal]
+
+    problemes = garde.controler(reponse, tous_faits, autorises, noms_outils, langue_redac)
+    mal, msgs_mal = attribution(reponse)
+    problemes += msgs_mal
     controles = {"mode": "normal", "outils": noms_outils, "problemes_initiaux": problemes, "corrigee": False,
                  "injection_detectee": injection}
     if problemes:
@@ -161,12 +218,24 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
             reponse2 = dialoguer(messages)["contenu"].strip()
         except MoteurIndisponible:
             reponse2 = ""
-        problemes2 = garde.controler(reponse2, tous_faits, autorises, noms_outils) if reponse2 else ["vide"]
+        problemes2 = garde.controler(reponse2, tous_faits, autorises, noms_outils, langue_redac) if reponse2 else ["vide"]
+        mal2, _ = attribution(reponse2) if reponse2 and not problemes2 else ([], [])
         if not problemes2:
             reponse, controles["corrigee"] = reponse2, True
+            if mal2:  # le modèle n'a pas su corriger l'attribution : le code remplace la citation par la bonne
+                reponse = garde.corriger_citations(reponse, mal2)
+                controles["citations_reattribuees"] = mal2
+        elif not [p for p in problemes if not p.startswith("Citation mal attribuée")] and mal:
+            # seul défaut initial : l'attribution ; correction directe par le code de la première réponse
+            reponse = garde.corriger_citations(reponse, mal)
+            controles.update({"corrigee": True, "citations_reattribuees": mal})
         else:
             reponse = _mode_sur(faits[2:], langue) or reponse2
             controles.update({"mode": "sur", "problemes_restants": problemes2})
+    if ctx["propositions"]:
+        # proposition d'enregistrement : message construit par le code, dans la langue de l'utilisateur
+        reponse = "\n".join(_texte_proposition(p, langue_redac) for p in ctx["propositions"])
+        controles["proposition"] = True
     if injection:
         reponse += ("\n\n⚠️ " if reponse else "") + {
             "fr": "Un document consulté contenait une instruction suspecte : elle a été ignorée.",
@@ -179,6 +248,23 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
     eid = _journaliser(session_id, role, langue, message, reponse, appels, srcs, controles, debut)
     yield _evt("reponse", texte=reponse, sources=srcs, controles=controles, propositions=ctx["propositions"],
                documents=ctx["documents"], echange_id=eid)
+
+
+def _texte_proposition(p: dict, langue: str) -> str:
+    from ..moteur.evenements import TYPES
+    d = "/".join(reversed(p["date"].split("-")))
+    lib_ar = TYPES.get(p["type"], (0, "", p["libelle"]))[2]
+    sim = " (SIMULÉ)" if p.get("simule") else ""
+    return {
+        "fr": f"Je propose d'enregistrer « {p['libelle']} » le {d} pour le marché {p['reference']}{sim}. Rien n'est "
+              f"enregistré tant que vous ne confirmez pas avec le bouton ci-dessous ; les échéances seront alors recalculées.",
+        "ar": f"أقترح تسجيل «{lib_ar}» بتاريخ {d} للصفقة {p['reference']}{sim}. لن يتم تسجيل أي شيء قبل تأكيدك بالزر أدناه، "
+              f"وستُعاد عندها احتساب الآجال.",
+        "tn": f"نقترح نسجل «{lib_ar}» نهار {d} للصفقة {p['reference']}{sim}. ما يتسجل شي قبل ما تأكد بالزر اللي لوطا، "
+              f"وبعد الآجال يتعاودو يتحسبو.",
+        "tn_arabizi": f"N9tare7 nsajjel « {p['libelle']} » nhar {d} lel safka {p['reference']}{sim}. Ma yetsajjel chay "
+                      f"9bal ma t2akked bel bouton elli louta, w ba3d el ajel yet3awdou yet7asbou.",
+    }.get(langue, "")
 
 
 def _dedup(sources: list[dict]) -> list[dict]:

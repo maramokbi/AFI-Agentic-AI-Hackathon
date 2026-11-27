@@ -64,8 +64,41 @@ cd ../frontend && npm install && npm run build
 cd ../backend && uvicorn rafik.api:app --port 8010      # puis http://127.0.0.1:8010
 ```
 
-Tests : `cd backend && python -m pytest` (37 tests). Mesure de la recherche : `python -m mesures.eval_recherche`.
+Ensuite, un seul script : `./lancer.sh` (base, Ollama, API et interface sur http://127.0.0.1:8010).
 Démonstration reproductible : `RAFIK_DATE_REFERENCE=2026-11-28`.
+
+## Mesures (28/11/2026)
+
+| Mesure | Résultat | Détail |
+|---|---|---|
+| Tests automatiques | **39 / 39** | `cd backend && python -m pytest` : référentiel relu dans le décret, seuils aux bornes, calendrier, données réelles, garde-fous, API |
+| Recherche (RAG) | **19 / 22** dans les 5 premiers, 14 / 22 en 1re position | `mesures/eval_recherche.md` (FR, AR, tunisien, arabizi ; hybride vs plein texte vs vecteurs) |
+| Agent de bout en bout | **11 / 11** scénarios | `mesures/eval_agent.md` : seuils, art. 104 en arabe, commission en tunisien, saisie en arabizi, refus, document piégé, version 2016, cohérence FR / AR |
+| Temps de réponse | médiane **5,7 s**, max 16 s | GPU RTX A2000 8 Go (le premier appel charge le modèle : ~1 min) |
+| Version dans le temps | ✅ | un dossier de 2016 lit l'article 53 dans sa rédaction initiale (sans TUNEPS) |
+
+Chaque réponse passe par des contrôles en code : nombres et dates présents dans les résultats d'outils, articles
+cités renvoyés par un outil **et** correspondant au passage (similarité bge-m3 + recouvrement littéral), langue de la
+réponse ; sinon correction, puis réponse « mode sûr » construite par le code.
+
+## Parcours de démonstration (8 minutes)
+
+1. **Tableau de bord** (rôle Direction générale) : 12 alertes de validité des offres (8 dépassées sans signature
+   enregistrée, 4 proches), 12 points à vérifier tirés du vrai tableau de l'AFI (dont 06/2026 : procédure simplifiée au-dessus de la
+   borne de 200 000 DT de l'article 50), portefeuille par phase, 09/2026 à sa 4e tentative.
+2. **Fiche 06/2026** : chronologie, échéances avec « Voir le calcul », règle des 15 jours 🔒 non activée.
+   Demander à Rafik « Fais le point sur ce marché ».
+3. **Rafik** : « Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ? » puis « Et à
+   500 001 DT ? » ; « شكون يحل العروض في الإجراءات المبسطة ؟ » ; cliquer une citation pour lire l'article FR / AR.
+4. **Saisie** (rôle agent, fiche 19/2026) : « 7allina el 3oroudh mta3 19/2026 lyoum, 9ayedha » → carte à confirmer
+   → les échéances se recalculent ; « Signe le contrat » → refus.
+5. **Règles** (rôle administrateur juridique) : valider la note DG simulée → la règle des 15 jours s'active ; valider la
+   note contradictoire → bloquée, avec l'article 72 en face.
+6. **Textes** : article 53 lu au 15/03/2016 puis aujourd'hui ; calculs sans IA. **Journal** : chaque question avec
+   ses outils, sources et contrôles.
+
+Liens directs : `/?role=dg`, `/marches/19_2026?langue=ar&demander=…`. Remise à zéro : `POST /api/demo/reinitialiser`
+(rôle administrateur juridique).
 
 ## Données
 

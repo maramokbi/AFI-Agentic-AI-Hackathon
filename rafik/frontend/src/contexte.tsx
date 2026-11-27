@@ -16,6 +16,14 @@ interface Ctx {
 const C = createContext<Ctx>(null!);
 export const useApp = () => useContext(C);
 
+// Liens de démonstration : « ?langue=ar&role=dg » fixe la langue et le rôle à l'ouverture.
+const PARAMS = new URLSearchParams(window.location.search);
+const ROLES_OK: Role[] = ["agent_marches", "dg", "admin_juridique"];
+const roleUrl = PARAMS.get("role") as Role | null;
+if (roleUrl && ROLES_OK.includes(roleUrl)) definirRole(roleUrl);
+const langueUrl = PARAMS.get("langue");
+if (langueUrl === "fr" || langueUrl === "ar") localStorage.setItem("rafik.langue", langueUrl);
+
 export function Fournisseur({ children }: { children: ReactNode }) {
   const [langue, setLangue] = useState<Langue>((localStorage.getItem("rafik.langue") as Langue) || "fr");
   const [role, setRoleEtat] = useState<Role>((localStorage.getItem("rafik.role") as Role) || "agent_marches");

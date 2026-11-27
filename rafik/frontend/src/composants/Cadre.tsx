@@ -1,4 +1,5 @@
 import { BookOpen, CalendarClock, FolderOpen, LayoutDashboard, MessageSquareText, Scale, ScrollText } from "lucide-react";
+import { useEffect } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import type { Role } from "../api";
 import { useApp } from "../contexte";
@@ -24,8 +25,13 @@ const ROLES: { code: Role; fr: string; ar: string }[] = [
 ];
 
 export function Cadre() {
-  const { t, langue, setLangue, role, setRole, chatOuvert, setChatOuvert } = useApp();
+  const { t, langue, setLangue, role, setRole, chatOuvert, setChatOuvert, poserQuestion } = useApp();
   const { donnees: sante } = useDonnees<any>("/api/sante");
+  // lien de démonstration : « ?demander=… » ouvre Rafik avec cette question
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("demander");
+    if (q) poserQuestion(q);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ia = sante?.moteurs;
 
   return (
