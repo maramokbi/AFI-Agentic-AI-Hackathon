@@ -31,6 +31,11 @@ python -m donnees.recherche "hauteur maximale des constructions" --zone 932119
 - Admin : `uvicorn admin.app:app --port 8001` → http://localhost:8001/admin (identifiants dans `.env`).
   Pour voir les images des pages dans l'admin, récupérer les PDF publics (≈ 900 Mo, hors Git) :
   `python -m donnees.sources_pdf telecharger`.
+- Le texte OCR brut (un JSON par page, 2 135 pages, 60 cahiers) est aussi dans `donnees/base/ocr_pages_json.zip` :
+  il ne sert qu'à reconstruire la base sans refaire l'OCR (dézipper dans `donnees/sortie_ocr/json/`, puis
+  `python -m donnees.ocr.ocr_pdf charger` et `python -m donnees.pipeline apres-ocr`). La base importée le contient déjà.
+- Les PDF (870 Mo) ne vont pas dans Git : 58 se retéléchargent avec `python -m donnees.sources_pdf telecharger` ;
+  Mghira 02 et 03 sont dans le dossier `cahier_charges` fourni par les organisateurs.
 - Une correction faite dans un admin reste sur ce PC. Pour la partager : `partager_base.ps1 exporter`,
   puis commit de `donnees/base/dalila_base.dump`.
 
