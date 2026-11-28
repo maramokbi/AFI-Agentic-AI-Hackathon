@@ -405,7 +405,7 @@ def gabarit(nom: str, resultat: dict) -> str:
     if nom == "service_afi":
         return gabarit_fiche(resultat, "fiche")
     if nom == "contact_afi":
-        return gabarit_fiche(resultat, "contact")
+        return "\n".join(p for p in (resultat.get("_note"), gabarit_fiche(resultat, "contact")) if p)
     return ""
 
 
@@ -568,6 +568,20 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     « lot » ne suffit pas à lancer une recherche.
     Renvoie [(nom de l'outil, résultat)] ou une liste vide.
     """
+    if _HORS_DONNEES.search(message):
+        # taux d'une banque, montant d'un prêt : l'AFI n'a pas cette information
+        return [("contact_afi", executer_outil("contact_afi", {}) | {"_note": NOTE_HORS_DONNEES})]
+    par_concept = _service_des_concepts(concepts) if not _SERVICE_INDICES.search(message) else None
+    if par_concept == "":                       # « ما هي الوثائق المطلوبة؟ » : trop vague
+        return [("service_afi", {"ok": False, "erreur": "Service à préciser par le visiteur.", "choix_services": True})]
+    if par_concept:
+        # Service reconnu par les concepts de P1, quelle que soit la langue (banka, البنك, Kredit...)
+        service = executer_outil("service_afi", {"nom": par_concept})
+        if not service.get("ok"):
+            documents = _documents(par_concept)
+            if documents:
+                return documents
+        return [("service_afi", service)]
     if _SERVICE_INDICES.search(message):
         service = executer_outil("service_afi", {"nom": message})
         if not service.get("ok") and not _demande_vague(message):
@@ -631,6 +645,36 @@ _TYPES_DE_REGLES = [
     (r"espaces? verts?|plantation", ["espaces_verts"]),
     (r"stationnement|parking|places?\b", ["stationnement"]),
 ]
+
+
+# Concept de P1 (lexique en 8 langues) → nom du service cherché dans la FAQ.
+SERVICE_PAR_CONCEPT = {
+    "ServiceAFI:InsertionHypotheque": "hypothèque", "ServiceAFI:Mainlevee": "mainlevée",
+    "ServiceAFI:CopieConforme": "copie conforme", "Demarche:Encheres": "vente aux enchères",
+}
+_HORS_DONNEES = re.compile(
+    r"taux d.int[ée]r[êe]t|\btaux\b.*\bbanque|interest rate|zinssatz|\bzins|faiz oran|سعر الفائدة|نسبة الفائدة", re.I)
+NOTE_HORS_DONNEES = ("L'AFI ne fixe pas les taux ni les montants des prêts : renseignez-vous auprès de votre banque. "
+                     "Pour une question sur un lot ou un service de l'AFI :")
+
+
+def _service_des_concepts(concepts: Optional[list[str]]) -> Optional[str]:
+    """Service demandé d'après les concepts de P1 ; « » si la demande est trop vague ; None sinon.
+
+    Vu : « el banka talbetli wara9a », « يطلب مني البنك وثيقة », « Meine Bank verlangt ein Dokument »
+    passaient par le modèle puis le mode dégradé, faute de mots français.
+    """
+    c = set(concepts or [])
+    for concept, nom in SERVICE_PAR_CONCEPT.items():
+        if concept in c:
+            return nom
+    if "Financement" in c:
+        return "hypothèque"                    # un papier pour la banque, pour un prêt
+    if c & {"Demarche:Documents", "Demarche:Procedure"}:
+        if c & {"Demarche:Acquisition", "Lot"}:
+            return "documents pour acheter un lot"
+        return ""
+    return None
 
 
 def _demande_vague(message: str) -> bool:

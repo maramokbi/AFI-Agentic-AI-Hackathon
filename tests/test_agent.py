@@ -517,3 +517,33 @@ def test_memes_reglages_pour_tous_les_appels(monkeypatch):
     agent.repondre("Bonjour")
     assert faux.reglages["options"]["num_ctx"] == 4096
     assert faux.reglages["keep_alive"] == agent.reglages_modele()["keep_alive"] == "30m"
+
+
+# --- Questions non françaises et hors données (évaluation du 28/11) -----------------------
+
+@pytest.mark.parametrize("concepts, attendu", [
+    (["Financement", "Demarche:Documents"], "hypothèque"),          # el banka talbetli wara9a, البنك وثيقة
+    (["ServiceAFI:Mainlevee"], "mainlevée"),                         # شهادة رفع اليد
+    (["ServiceAFI:CopieConforme"], "copie conforme"),                # نسخة مطابقة للعقد
+    (["Demarche:Documents", "Demarche:Acquisition", "Lot"], "documents pour acheter un lot"),
+])
+def test_service_reconnu_par_les_concepts_quelle_que_soit_la_langue(monkeypatch, concepts, attendu):
+    recu = []
+    monkeypatch.setitem(agent.FONCTIONS, "service_afi", lambda nom: recu.append(nom) or
+                        {"ok": True, "service": "S", "fiche": "Fiche.", "source": "chatbot_connaissances:19"})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre("el banka talbetli wara9a", concepts=concepts)
+    assert recu == [attendu] and r["outils"] == ["service_afi"]
+
+
+def test_demande_de_documents_trop_vague_dans_une_autre_langue(monkeypatch):
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre("ما هي الوثائق المطلوبة؟", concepts=["Demarche:Documents"])
+    assert r["message"].startswith("Quel service de l'AFI vous concerne ?")
+
+
+def test_taux_d_interet_hors_donnees(monkeypatch):
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre("Quel taux d'intérêt la banque va-t-elle me proposer ?", concepts=["Financement"])
+    assert r["outils"] == ["contact_afi"] and r["message"].startswith("L'AFI ne fixe pas les taux")
+    assert "Hypothèque" not in r["message"]
