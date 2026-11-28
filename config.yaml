@@ -46,7 +46,9 @@ recherche:
   resultats: 5
   reranker: BAAI/bge-reranker-v2-m3   # vide = pas de reranker (fusion RRF seule)
   reranker_actif: auto          # auto = seulement si GPU (CPU : 11-19 s/question mesurés), oui, non
-  reranker_candidats: 20        # passages relus par le reranker
+  reranker_candidats: 20        # passages relus par le reranker (ou par le reclassement léger)
+  reclassement_leger: true      # sans reranker (CPU) : RRF + sens bge-m3 + mots de la question, ~1 ms
+  poids_leger: {rrf: 0.7, sens: 0.0, mots: 0.3}   # mesurés sur 28 questions (mesures/eval_recherche.md)
   reranker_longueur: 512        # tokens par paire question + passage
   bonus_zone: 0.1               # ajouté à la note d'un passage de la zone demandée
   rayon_km: 30                  # « près d'un port » : distance maximale retenue

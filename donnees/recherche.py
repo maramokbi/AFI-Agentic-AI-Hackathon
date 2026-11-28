@@ -87,6 +87,39 @@ def reclasser(question: str, passages: list[dict], code_zone: int | None = None)
     return sorted(passages, key=lambda p: p["score"], reverse=True)
 
 
+_MOTS_VIDES = set("""le la les un une des du de d l au aux et ou en dans sur pour par avec sans que qui quoi est sont
+    ce cet cette ces mon ma mes ton ta tes son sa ses notre votre leur leurs je tu il elle on nous vous ils elles se
+    ne pas plus peut puis faut quel quelle quels quelles comment combien quand où ou the a an of to in for is are
+    can how what which my do does i""".split())
+
+
+def _racines(texte: str) -> set[str]:
+    """Mots porteurs de sens, réduits à leurs 6 premières lettres (« constructions » = « construire »)."""
+    from donnees.entites import plat
+
+    return {m[:6] for m in plat(texte).split() if len(m) >= 3 and m not in _MOTS_VIDES and not m.isdigit()}
+
+
+def reclasser_leger(question: str, passages: list[dict], code_zone: int | None = None) -> list[dict]:
+    """Reclassement sans modèle de plus : fusion RRF + sens (similarité bge-m3 déjà calculée) + mots de la
+    question présents dans le passage + bonus de zone. Environ 1 ms, contre 11 à 50 s pour le reranker
+    CrossEncoder sur un PC sans carte graphique (mesures/eval_recherche.md).
+    """
+    r = config()["recherche"]
+    poids = r.get("poids_leger", {}) or {}
+    p_rrf, p_sens, p_mots = poids.get("rrf", 0.7), poids.get("sens", 0.0), poids.get("mots", 0.3)
+    q = _racines(question)
+    rrf_max = max((p.get("score_rrf") or 0 for p in passages), default=0) or 1
+    for p in passages:
+        mots = _racines(f"{p.get('titre') or ''} {p.get('texte_fr') or p.get('texte') or ''}")
+        recouvrement = len(q & mots) / len(q) if q else 0.0
+        bonus = r.get("bonus_zone", 0.0) if code_zone is not None and p.get("code_zone") == code_zone else 0.0
+        p["score_leger"] = round(p_rrf * (p.get("score_rrf") or 0) / rrf_max + p_sens * (p.get("similarite") or 0)
+                                 + p_mots * recouvrement + bonus, 4)
+        p["score"] = p["score_leger"]
+    return sorted(passages, key=lambda p: p["score"], reverse=True)
+
+
 def lien_page(c: dict) -> str | None:
     """Lien qui ouvre le PDF à la page du passage (#page=N, compris par les lecteurs PDF des navigateurs).
 
@@ -159,7 +192,7 @@ def lieux_corriges(question_fr: str, question_originale: str | None = None) -> t
 def rechercher_documents(question_fr: str, question_originale: str | None = None,
                          code_zone: int | None = None, origines: list[str] | None = None,
                          k: int | None = None, candidats: int = 30,
-                         reranker: bool | None = None) -> list[dict]:
+                         reranker: bool | None = None, leger: bool | None = None) -> list[dict]:
     """Renvoie les k meilleurs passages : texte original, traduction, source, page, url, score.
 
     Chaque passage porte aussi `similarite` (son propre score de sens), `confiance` (similarité du
@@ -174,7 +207,11 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
     if code_zone is None:
         code_zone = zone_comprise          # « hauteur fi el kreb » : chercher d'abord chez El Krib
     filtre, params = _filtre(code_zone, origines)
-    texte_mots = elargir(question_mots, question_originale)
+    # mots tunisiens, arabes et anglais → mots français des documents (l'index plein texte est français)
+    from donnees.glossaire import termes_francais
+
+    glose = termes_francais(f"{question_fr} {question_originale or ''}")
+    texte_mots = elargir(question_mots + (" " + " ".join(glose) if glose else ""), question_originale)
     listes: list[list[int]] = []
     conn = connexion_lecture()
     with conn.cursor() as cur:
@@ -220,7 +257,10 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
 
         scores = fusion_rrf(listes, r["k_rrf"])
         avec_reranker = bool(r.get("reranker")) and (reranker_par_defaut() if reranker is None else reranker)
-        meilleurs = sorted(scores, key=scores.get, reverse=True)[:r.get("reranker_candidats", 20) if avec_reranker else k]
+        # sans reranker (CPU) : reclassement léger des mêmes candidats, sans modèle de plus
+        avec_leger = not avec_reranker and (r.get("reclassement_leger", True) if leger is None else leger)
+        nb = r.get("reranker_candidats", 20) if (avec_reranker or avec_leger) else k
+        meilleurs = sorted(scores, key=scores.get, reverse=True)[:nb]
         if not meilleurs:
             return []
         cur.execute(f"SELECT {COLONNES}, 1 - (embedding <=> %s) AS similarite FROM dalila.chunks WHERE id = ANY(%s)",
@@ -240,6 +280,8 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
         resultats.append(c)
     if avec_reranker:
         resultats = reclasser(question_fr, resultats, code_zone)
+    elif avec_leger:
+        resultats = reclasser_leger(texte_mots, resultats, code_zone)
     return resultats[:k]
 
 

@@ -1,6 +1,7 @@
 """Évalue rechercher_documents() : la bonne source est-elle dans les 5 premiers résultats ?
 
-    python mesures/eval_recherche.py      → mesures/eval_recherche.md
+    python mesures/eval_recherche.py              → mesures/eval_recherche.md
+    python mesures/eval_recherche.py --reranker   (ajoute le reranker CrossEncoder : très lent sans GPU)
 """
 import re
 import sys
@@ -57,19 +58,43 @@ CAS = [
 ]
 
 
-def evaluer(reranker: bool) -> tuple[list[tuple], float]:
+# --- questions écrites seulement en dialecte ou en anglais (le plus dur pour la recherche par mots-clés) ---
+CAS += [
+    ("nejjem nbi3 el terrain mte3i", None, 932114,
+     lambda r: r["code_zone"] == 932114 and re.search(r"morcel|cession|c[ée]d|revente|vente", r["texte"], re.I)),
+    ("9addech men tabe9 najjem nbni", None, 932119,
+     lambda r: r["code_zone"] == 932119 and "hauteur" in r["texte"].lower()),
+    ("chnowa el wra9 elli lazmin bech nechri lot", None, None,
+     lambda r: r["origine"] == "connaissance" and r["origine_id"] in (14, 17)),
+    ("شنوة الشروط باش نشري مقسم صناعي", None, None,
+     lambda r: r["origine"] == "connaissance" and r["origine_id"] in (12, 13, 15, 16)),
+    ("how high can I build", None, 932119,
+     lambda r: r["code_zone"] == 932119 and "hauteur" in r["texte"].lower()),
+    ("can I split my land into several plots", None, 932119,
+     lambda r: r["code_zone"] == 932119 and re.search(r"morcel|subdivis|division", r["texte"], re.I)),
+    ("9addech lazem nestanna bech nebda el bni", None, 932107,
+     lambda r: r["code_zone"] == 932107 and re.search(r"délai", r["texte"], re.I)),
+    ("البناية لازمها قداش بعيدة على الحيط", None, 931803,
+     lambda r: r["code_zone"] == 931803 and re.search(r"retrait|recul|limite|cl[ôo]ture", r["texte"], re.I)),
+]
+
+
+def evaluer(reranker: bool, leger: bool = False) -> tuple[list[tuple], float]:
     res_cas = []
     for fr, orig, zone, attendu in CAS:
         t0 = time.perf_counter()
-        res = rechercher_documents(fr, orig, zone, reranker=reranker)
+        res = rechercher_documents(fr, orig, zone, reranker=reranker, leger=leger)
         dt = time.perf_counter() - t0
         res_cas.append((next((k for k, r in enumerate(res, 1) if attendu(r)), None), dt))
     return res_cas
 
 
 def main() -> None:
-    rechercher_documents("chauffe", reranker=True)  # charge les modèles avant de chronométrer
-    modes = {"RRF seule": evaluer(False), "RRF + reranker": evaluer(True)}
+    avec_cross = "--reranker" in sys.argv      # CrossEncoder : 30 à 50 s par question sur CPU, modèle de 2 Go
+    rechercher_documents("chauffe", reranker=avec_cross)  # charge les modèles avant de chronométrer
+    modes = {"RRF seule": evaluer(False), "RRF + reclassement léger": evaluer(False, leger=True)}
+    if avec_cross:
+        modes["RRF + reranker"] = evaluer(True)
     lignes = ["# Évaluation de la recherche", "",
               f"{len(CAS)} questions (1-12 directes, 13-{len(CAS)} reformulées sans les mots du document). "
               "Rang de la bonne source dans les 5 résultats (❌ = absente).", "",
