@@ -1,0 +1,33 @@
+fr,en,ar,de,tr,statut
+Assainissement,Sanitation,التطهير,Abwasserentsorgung,Kanalizasyon,a_relire
+Gaz naturel,Natural gas,الغاز الطبيعي,Erdgas,Doğal gaz,a_relire
+Électricité,Electricity,الكهرباء,Strom,Elektrik,a_relire
+Téléphone,Telephone,الهاتف,Telefon,Telefon,a_relire
+Port,Port,الميناء,Hafen,Liman,a_relire
+Route nationale,National road,الطريق الوطنية,Nationalstraße,Ulusal yol,a_relire
+Autoroute,Motorway,الطريق السيارة,Autobahn,Otoyol,a_relire
+Gare,Railway station,محطة القطار,Bahnhof,Tren istasyonu,a_relire
+Groupement de maintenance et de gestion,Maintenance and management group,تجمع الصيانة والتصرف,Wartungs- und Verwaltungsgemeinschaft,Bakım ve yönetim birliği,a_relire
+Aéroport,Airport,المطار,Flughafen,Havalimanı,a_relire
+Eau potable,Drinking water,الماء الصالح للشرب,Trinkwasser,İçme suyu,a_relire
+zone assainie en partie,partly sewered zone,منطقة مطهرة جزئيا,teilweise kanalisierte Zone,kısmen kanalizasyonlu bölge,a_relire
+zone non assainie,zone without sewerage,منطقة غير مطهرة,Zone ohne Kanalisation,kanalizasyonsuz bölge,a_relire
+zone assainie,zone with sewerage,منطقة مطهرة,Zone mit Kanalisation,kanalizasyonlu bölge,a_relire
+zone abandonnée,abandoned zone,منطقة مهجورة,aufgegebene Zone,terk edilmiş bölge,a_relire
+non précisé,not specified,غير محدد,nicht angegeben,belirtilmemiş,a_relire
+non constitué,not set up,غير مكوّن,nicht gegründet,kurulmamış,a_relire
+non actif,not active,غير ناشط,nicht aktiv,aktif değil,a_relire
+actif,active,ناشط,aktiv,aktif,a_relire
+paires,pairs,زوج,Paare,çift,a_relire
+jour,day,يوم,Tag,gün,a_relire
+École,School,مدرسة,Schule,Okul,a_relire
+Lycée,High school,معهد ثانوي,Gymnasium,Lise,a_relire
+Collège,Middle school,مدرسة إعدادية,Mittelschule,Ortaokul,a_relire
+Faculté,University,كلية,Universität,Fakülte,a_relire
+Poste,Post office,مكتب البريد,Post,Postane,a_relire
+Banque,Bank,بنك,Bank,Banka,a_relire
+Restaurant,Restaurant,مطعم,Restaurant,Restoran,a_relire
+Hôtel,Hotel,نزل,Hotel,Otel,a_relire
+Hôpital,Hospital,مستشفى,Krankenhaus,Hastane,a_relire
+Clinique,Clinic,مصحة,Klinik,Klinik,a_relire
+Parking,Car park,موقف سيارات,Parkplatz,Otopark,a_relire

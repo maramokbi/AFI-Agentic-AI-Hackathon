@@ -291,3 +291,24 @@ def test_les_deux_tableaux_sont_bien_formes():
             for lang in ("en", "ar", "de", "tr"):
                 assert ligne[lang], (nom, ligne["cle"], lang)
                 assert sorted(re.findall(r"\{\w\}", ligne["fr"])) == sorted(re.findall(r"\{\w\}", ligne[lang]))
+
+
+def test_lignes_de_fiche_de_zone_traduites(monkeypatch):
+    """Vu : sur la fiche d'une zone, « Route nationale (GP5) : 7 km », « Gare », « bank »… restaient en français."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: pytest.fail("le modèle ne doit pas être appelé"))
+    fiche = ("- Gare (Gaafour) : 16 km\n- Électricité :  100 kVA/ha\n- Assainissement :  zone non assainie\n"
+             "- Banque : Banque Nationale Agricole (17.08 km)")
+    assert r.rediger(fiche, "en", "latin") == ("- Railway station (Gaafour): 16 km\n- Electricity: 100 kVA/ha\n"
+                                                "- Sanitation: zone without sewerage\n"
+                                                "- Bank: Banque Nationale Agricole (17.08 km)")
+    arabe = r.rediger(fiche, "ar", "arabe")
+    assert "- محطة القطار (Gaafour) : 16 km" in arabe and "منطقة غير مطهرة" in arabe
+
+
+def test_categories_de_services_en_francais():
+    from agent.agent import gabarit_details
+
+    texte = gabarit_details({"zone": {"code_zone": 1, "zone_libelle_francais": "Z", "gouvernorat": "Sfax",
+                                      "prixunitaire": 30, "zone_sup_total": 1000}, "commodites": [],
+                             "services_proches": [{"categorie": "bank", "nom": "STB", "distance_km": 1.2}]})
+    assert "- Banque : STB (1.2 km)" in texte

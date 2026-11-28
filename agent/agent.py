@@ -241,6 +241,12 @@ def gabarit_lots(resultat: dict) -> str:
     return "\n".join(lignes) + _a_confirmer(resultat) + "\n[[CHOIX:Voir les pièces]]"
 
 
+# Catégories des services de proximité (codes de la base) écrites en français (vu : « bank », « ecole »)
+CATEGORIES_SERVICES = {"ecole": "École", "lycee": "Lycée", "college": "Collège", "faculte": "Faculté",
+                       "poste": "Poste", "bank": "Banque", "restaurant": "Restaurant", "hotel": "Hôtel",
+                       "hospital": "Hôpital", "clinique": "Clinique", "parking": "Parking"}
+
+
 def gabarit_details(resultat: dict) -> str:
     z = resultat["zone"]
     lignes = [
@@ -253,7 +259,8 @@ def gabarit_details(resultat: dict) -> str:
             lignes.append(f"- {c['zc_libelle_francais']} : {c['zc_distance']} {c['zc_unite']}")
     for s in resultat["services_proches"]:
         if s["nom"]:
-            lignes.append(f"- {s['categorie']} : {s['nom']} ({s['distance_km']} km)")
+            categorie = CATEGORIES_SERVICES.get(str(s["categorie"]), str(s["categorie"]))
+            lignes.append(f"- {categorie} : {s['nom']} ({s['distance_km']} km)")
     return "\n".join(lignes) + "\n[[CHOIX:Voir les lots]]"
 
 

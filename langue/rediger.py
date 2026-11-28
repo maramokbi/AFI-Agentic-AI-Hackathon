@@ -58,6 +58,42 @@ def _phrases_langues() -> list[tuple[re.Pattern, dict[str, str]]]:
     return motifs
 
 
+@lru_cache
+def _termes() -> list[tuple[str, dict[str, str]]]:
+    """Libellés des commodités, de leurs états et des services (langue/termes.csv), les plus longs d'abord."""
+    chemin = Path(__file__).with_name("termes.csv")
+    if not chemin.exists():
+        return []
+    with open(chemin, encoding="utf-8", newline="") as f:
+        lignes = [(l["fr"], {c: l[c] for c in LANGUES}) for l in csv.DictReader(f)]
+    return sorted(lignes, key=lambda x: -len(x[0]))
+
+
+_LIGNE_FICHE = re.compile(r"- (?P<lib>[^():⟦]+?)(?P<lieu> \([^)]*\))? : +(?P<reste>.*)")
+
+
+def _terme(texte: str, lang: str) -> str | None:
+    """Traduction exacte d'un libellé connu (« Gare » → « Railway station »), sinon None."""
+    return next((v[lang] for fr, v in _termes() if fr == texte.strip()), None)
+
+
+def ligne_de_fiche(ligne: str, lang: str) -> str | None:
+    """« - Gare (Gaafour) : ⟦N1⟧ km », « - Électricité :  ⟦N2⟧ kVA/ha », « - Banque : STB (⟦N3⟧ km) » :
+    libellé et état traduits par le tableau des termes ; noms de lieux et nombres recopiés. None si inconnue."""
+    m = _LIGNE_FICHE.fullmatch(ligne.strip())
+    if not m:
+        return None
+    libelle = _terme(m["lib"], lang)
+    if libelle is None:
+        return None
+    reste = m["reste"]
+    if not re.fullmatch(r"⟦N\d+⟧ km|.+ \(⟦N\d+⟧ km\)", reste.strip()):   # pas une distance : un état à traduire
+        for fr, versions in _termes():
+            reste = re.sub(rf"(?<!\w){re.escape(fr)}(?!\w)", versions[lang], reste)
+    deux_points = " : " if lang == "ar" else ": "
+    return f"- {libelle}{m['lieu'] or ''}{deux_points}{reste.strip()}"
+
+
 def phrases_langue(masque: str, lang: str) -> tuple[str, list[int]]:
     """Remplace, ligne par ligne, les phrases fixes de Dalila par leur version dans la langue.
 
@@ -72,6 +108,10 @@ def phrases_langue(masque: str, lang: str) -> tuple[str, list[int]]:
         # la phrase seule, les boutons étant recopiés à la fin.
         coeur = re.sub(r"(?:\s*⟦B\d+⟧)+$", "", nue)
         essais = [(nue, "")] + ([(coeur, nue[len(coeur):])] if coeur != nue else [])
+        fiche = ligne_de_fiche(nue, lang)          # commodités et services d'une fiche de zone
+        if fiche is not None:
+            lignes[i] = fiche
+            continue
         for motif, versions in _phrases_langues():
             trouve, suite = next(((m, s) for t, s in essais if (m := motif.fullmatch(t))), (None, ""))
             if trouve:
