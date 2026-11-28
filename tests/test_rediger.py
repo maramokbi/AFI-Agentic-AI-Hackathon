@@ -4,6 +4,7 @@ Critère de la fiche P1 : les balises et les nombres sont identiques avant et ap
 sur 20 réponses.
 """
 
+import re
 import pytest
 
 from langue import rediger as r
@@ -34,7 +35,10 @@ REPONSES = [
 
 def faux_traducteur(texte_masque, lang, ecriture):
     """Traduit « à la main » : garde les repères, change les mots."""
-    return "TR " + texte_masque.replace("zone", "area").replace("lot", "plot")
+    traduit = texte_masque.replace("zone", "area").replace("lot", "plot")
+    if ecriture == "arabe":   # une vraie traduction en arabe ne laisse pas de mots latins
+        traduit = re.sub(r"[A-Za-zÀ-ÿ]{3,}", "كلمة", traduit)
+    return "TR " + traduit
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +88,8 @@ def test_arabizi_unite_modifiee_rejetee(derja, monkeypatch):
     """Vu avec le vrai Qwen : « m² » devenu « m3 »."""
     monkeypatch.setattr(r, "_traduire", lambda t, *a: "soum " + t.replace("m²", "m3"))
     message = "Prix : 35 DT/m² dans [[ZONE:931803:El Krib]]."
-    assert r.rediger(message, "tn", "arabizi") == message
+    resultat = r.rediger(message, "tn", "arabizi")
+    assert "35 DT/m²" in resultat and "m3" not in resultat   # « DT/m² » est un repère : jamais modifié
 
 
 def test_nombre_isole():
@@ -179,6 +184,11 @@ def test_balises_et_nombres_identiques_sur_20_reponses(qwen, lang, ecriture):
     assert len(REPONSES) == 20
     for texte in REPONSES:
         resultat = r.rediger(texte, lang, ecriture)
+        cible = r.langue_de_redaction(lang, ecriture)
+        masque = r.proteger_phrases(*r.proteger_noms(*r.proteger(texte)), cible)[0]
+        if r._mots(masque) == 0:
+            assert resultat == r.phrases_fixes(texte, cible)   # rien pour le modèle : balises, nombres, phrases fixes
+            continue
         assert resultat.startswith("TR ")                 # la traduction a bien été gardée
         assert r.identiques(texte, resultat)
 

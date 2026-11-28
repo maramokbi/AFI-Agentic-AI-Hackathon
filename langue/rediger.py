@@ -227,36 +227,149 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
         return message_fr   # français ou langue non rédigée : rien à faire
 
     masque, reperes = proteger(message_fr)
+    masque, reperes = proteger_noms(masque, reperes)
+    # Phrases fixes des gabarits : masquées, puis remplacées par leur traduction relue (anglais, arabe).
+    masque, reperes = proteger_phrases(masque, reperes, cible)
     if _mots(masque) == 0:
-        return message_fr   # seulement des balises et des nombres : rien à traduire
+        return restaurer(masque, reperes)   # seulement des balises, nombres et phrases fixes
 
     if cible in DIALECTES:
         ecriture_cible = "arabizi" if ecriture == "arabizi" else "arabe"
     else:
         ecriture_cible = "arabe" if cible == "ar" else "latin"
-    arabizi = ecriture_cible == "arabizi"
 
+    # 1. Tout le texte d'un coup ; 2. sinon ligne par ligne : une ligne ratée reste en français,
+    # au lieu de renvoyer toute la réponse en français (vu sur les fiches de services en arabe).
+    traduction = _traduire_verifie(masque, cible, ecriture_cible)
+    if traduction is None:
+        lignes = []
+        for ligne in masque.split("\n"):
+            traduite = _traduire_verifie(ligne, cible, ecriture_cible) if _mots(ligne) >= 3 else None
+            lignes.append(traduite if traduite is not None else ligne)
+        traduction = "\n".join(lignes)
+    resultat = restaurer(traduction, reperes)
+    # Dernier contrôle sur le texte complet : mêmes balises et mêmes nombres qu'en français.
+    # En arabizi, 3, 7 et 9 sont des lettres : seules les balises sont comparées (les nombres
+    # sont garantis par les repères).
+    if ecriture_cible == "arabizi":
+        meme = Counter(_BALISE.findall(message_fr)) == Counter(_BALISE.findall(resultat))
+        return resultat if meme else message_fr
+    return resultat if identiques(message_fr, resultat) else phrases_fixes(message_fr, cible)
+
+
+# Noms propres entre parenthèses (gouvernorat, organisme) : jamais traduits ni translittérés
+# (vu : « (Sfax) » devenu « (سfax) »).
+_NOM_PROPRE = re.compile(r"\((?=[A-ZÀ-Ý])([^()\n⟦⟧]{2,40})\)")
+# Noms officiels des services de l'AFI : gardés tels quels (vu : « Attestation d'insertion d'hypothèque »
+# traduite en « الإثبات العقاري », un autre document).
+_SERVICE_OFFICIEL = re.compile(
+    r"Attestation d'insertion d'hypoth[èe]que|Attestation de mainlev[ée]e|Attestation de situation fonci[èe]re|"
+    r"Acte de pr[ée]cision|Autorisation de vente|Copie conforme|Vente aux ench[èe]res|DT/m²|\bDT\b", re.I)
+
+# Phrases fixes écrites par les gabarits de l'agent : traduction relue, sans modèle (le modèle les
+# laissait souvent en français). Appliquées aussi quand la traduction par le modèle échoue.
+PHRASES_FIXES = {
+    "en": [
+        ("Voici ce que j'ai trouvé dans les données de l'AFI :", "Here is what I found in AFI's data:"),
+        ("Sources consultées dans les documents de l'AFI :", "Sources consulted in AFI's documents:"),
+        ("Ces extraits sont peut-être incomplets : un conseiller de l'AFI peut confirmer.",
+         "These extracts may be incomplete: an AFI advisor can confirm."),
+        ("Extraits du cahier des charges de la zone (à vérifier dans le document) :",
+         "Extracts from the zone's specifications (to be checked in the document):"),
+        ("Je n'ai pas trouvé cette information dans les données de l'AFI. Un conseiller de l'AFI peut vous répondre.",
+         "I could not find this information in AFI's data. An AFI advisor can answer you."),
+        ("Zones classées « développement régional » dans les données de l'AFI. Pour le détail des incitations, contactez l'AFI.",
+         "Zones classified as « regional development » in AFI's data. For details on incentives, contact AFI."),
+        ("Aucune zone ne correspond à ces critères.", "No zone matches these criteria."),
+        ("Aucun lot disponible ne correspond dans cette zone.", "No available plot matches in this zone."),
+        ("Quel service de l'AFI vous concerne ?", "Which AFI service do you need?"),
+        ("prix non renseigné", "price not available"),
+        ("- Prix :", "- Price:"), ("- Surface totale :", "- Total area:"),
+        ("- Lots disponibles :", "- Available plots:"), ("- Plus grand lot disponible :", "- Largest available plot:"),
+        ("Documents requis :", "Required documents:"), ("Étapes :", "Steps:"), ("Source :", "Source:"),
+    ],
+    "ar": [
+        ("Voici ce que j'ai trouvé dans les données de l'AFI :", "إليك ما وجدته في معطيات الوكالة العقارية الصناعية (AFI) :"),
+        ("Sources consultées dans les documents de l'AFI :", "المصادر المعتمدة من وثائق الوكالة (AFI) :"),
+        ("Ces extraits sont peut-être incomplets : un conseiller de l'AFI peut confirmer.",
+         "قد تكون هذه المقتطفات غير مكتملة : يمكن لمستشار من الوكالة (AFI) التأكيد."),
+        ("Extraits du cahier des charges de la zone (à vérifier dans le document) :",
+         "مقتطفات من كراس شروط المنطقة (يرجى التثبت في الوثيقة) :"),
+        ("Je n'ai pas trouvé cette information dans les données de l'AFI. Un conseiller de l'AFI peut vous répondre.",
+         "لم أجد هذه المعلومة في معطيات الوكالة (AFI). يمكن لمستشار من الوكالة أن يجيبك."),
+        ("Zones classées « développement régional » dans les données de l'AFI. Pour le détail des incitations, contactez l'AFI.",
+         "مناطق مصنفة « تنمية جهوية » في معطيات الوكالة (AFI). لتفاصيل الحوافز، اتصل بالوكالة."),
+        ("Aucune zone ne correspond à ces critères.", "لا توجد منطقة تستجيب لهذه الشروط."),
+        ("Aucun lot disponible ne correspond dans cette zone.", "لا توجد قطعة متاحة تستجيب لطلبك في هذه المنطقة."),
+        ("Quel service de l'AFI vous concerne ?", "ما هي خدمة الوكالة (AFI) التي تهمك ؟"),
+        ("prix non renseigné", "السعر غير متوفر"),
+        ("- Prix :", "- السعر :"), ("- Surface totale :", "- المساحة الجملية :"),
+        ("- Lots disponibles :", "- القطع المتاحة :"), ("- Plus grand lot disponible :", "- أكبر قطعة متاحة :"),
+        ("Documents requis :", "الوثائق المطلوبة :"), ("Étapes :", "المراحل :"), ("Source :", "المصدر :"),
+    ],
+}
+
+
+def proteger_phrases(masque: str, reperes: dict[str, str], cible: str) -> tuple[str, dict[str, str]]:
+    for fr, traduit in sorted(PHRASES_FIXES.get(cible, []), key=lambda p: -len(p[0])):
+        if fr in masque:
+            cle = f"⟦B{sum(1 for c in reperes if c[1] == 'B') + 1}⟧"
+            reperes[cle] = traduit
+            masque = masque.replace(fr, cle)
+    return masque, reperes
+
+
+def phrases_fixes(texte: str, cible: str) -> str:
+    for fr, traduit in sorted(PHRASES_FIXES.get(cible, []), key=lambda p: -len(p[0])):
+        texte = texte.replace(fr, traduit)
+    return texte
+# Écritures qui n'ont rien à faire dans une réponse en français, anglais ou arabe (vu : « ماري姆 »).
+_ECRITURE_ETRANGERE = re.compile(r"[一-鿿぀-ヿ가-힯Ѐ-ӿ]")
+
+
+def proteger_noms(masque: str, reperes: dict[str, str]) -> tuple[str, dict[str, str]]:
+    reperes = dict(reperes)
+
+    def remplacer(m: re.Match) -> str:
+        cle = f"⟦B{sum(1 for c in reperes if c[1] == 'B') + 1}⟧"
+        reperes[cle] = m.group(1)
+        return f"({cle})"
+
+    def remplacer_service(m: re.Match) -> str:
+        cle = f"⟦B{sum(1 for c in reperes if c[1] == 'B') + 1}⟧"
+        reperes[cle] = m.group(0)
+        return cle
+
+    masque = _NOM_PROPRE.sub(remplacer, masque)
+    return _SERVICE_OFFICIEL.sub(remplacer_service, masque), reperes
+
+
+def _traduire_verifie(masque: str, cible: str, ecriture_cible: str) -> str | None:
+    """Traduction du texte masqué, ou None si elle ne passe pas les contrôles."""
     traduction = _traduire(masque, cible, ecriture_cible)
-    if not traduction:
-        return message_fr
-
+    if not traduction or _ECRITURE_ETRANGERE.search(traduction):
+        return None
+    # Texte renvoyé tel quel (vu en anglais sur les fiches de services) : pas une traduction.
+    if " ".join(traduction.split()) == " ".join(masque.split()):
+        return None
     # Chaque repère doit revenir exactement une fois.
-    if sorted(_REPERE.findall(traduction)) != sorted(reperes):
-        return message_fr
+    if sorted(_REPERE.findall(traduction)) != sorted(_REPERE.findall(masque)):
+        return None
     # Aucun nombre ne doit être ajouté. En arabizi, 3, 7 et 9 collés à des lettres sont des
     # lettres (9at3a) : seuls les nombres isolés comptent.
     hors_reperes = _REPERE.sub(" ", traduction)
-    if (_NOMBRE_ISOLE if arabizi else _NOMBRE).search(hors_reperes):
-        return message_fr
+    if (_NOMBRE_ISOLE if ecriture_cible == "arabizi" else _NOMBRE).search(hors_reperes):
+        return None
     # Les unités ne doivent pas changer (vu : « m² » devenu « m3 »).
     if Counter(c for c in masque if c in "²³") != Counter(c for c in traduction if c in "²³"):
-        return message_fr
+        return None
     # Une traduction vidée de son texte (repères seuls) est rejetée.
     if _mots(traduction) < 0.4 * _mots(masque):
-        return message_fr
-
-    resultat = restaurer(traduction, reperes)
-    if arabizi:
-        # Les nombres sont garantis par les repères ; on revérifie les balises.
-        return resultat if Counter(_BALISE.findall(message_fr)) == Counter(_BALISE.findall(resultat)) else message_fr
-    return resultat if identiques(message_fr, resultat) else message_fr
+        return None
+    # En arabe, des mots latins restés hors repères = traduction à moitié faite (vu : « según »,
+    # « والفoncière ») : la ligne reste plutôt en français, propre.
+    if ecriture_cible == "arabe":
+        latins = re.findall(r"[A-Za-zÀ-ÿ]{3,}", hors_reperes)
+        if len(latins) > max(2, 0.1 * len(hors_reperes.split())):
+            return None
+    return traduction

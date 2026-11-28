@@ -10,3 +10,5 @@ pytest==9.2.0
 ollama==0.6.3
 psycopg[binary]>=3.2
 pgvector>=0.3
+# Recherche dans les documents (bge-m3) : sans ce paquet, l'agent ne cherche pas dans les documents
+sentence-transformers>=3.0

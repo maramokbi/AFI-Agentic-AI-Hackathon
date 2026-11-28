@@ -15,3 +15,5 @@ plus_grand_lot_zone,- Plus grand lot disponible : {1} m²,- أكبر قطعة م
 quel_service,Quel service de l'AFI vous concerne ?,شنوة الخدمة اللي تحب عليها من الوكالة (AFI) ؟,chnowa el khedma elli t7eb 3liha mel AFI ?,a_relire
 hors_sujet,"Je suis Dalila, l'assistante de l'AFI. Je réponds aux questions sur les zones industrielles, les lots et les services de l'AFI. Cette question sort de ce cadre. {1}",أنا دليلة، مساعدة الوكالة العقارية الصناعية (AFI). نجاوب على الأسئلة متاع المناطق الصناعية والقطع وخدمات الوكالة. السؤال هذا خارج على الموضوع. {1},"ena Dalila, mosa3det l'AFI. njeweb 3al as2la mta3 el manate9 essina3iya, el 9at3at w khadamet l'AFI. essou2el hedha kharej 3al mawdhou3. {1}",a_relire
 intro_liste,*,هاذم النتائج اللي لقيتهم :,hedhom enatayej elli l9ithom :,a_relire
+zone_prix,- {1} ({x}) : {2} DT/m²,- {1} ({x}) : {2} DT/m²,- {1} ({x}) : {2} DT/m²,a_relire
+extraits_incomplets,Ces extraits sont peut-être incomplets : un conseiller de l'AFI peut confirmer.,ممكن المقتطفات هاذي موش كاملة : مستشار من الوكالة (AFI) ينجم يأكدلك.,"momken el mo9tatafet hedhi mouch kemla : mostachar mel AFI ynajem y2akedlek.",a_relire
