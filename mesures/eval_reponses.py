@@ -31,9 +31,11 @@ ARABE = re.compile(r"[؀-ۿ]")
 def langue_de_la_reponse(texte: str) -> str:
     """Langue d'une réponse, balises, liens, sources et noms propres de zones retirés."""
     t = re.sub(r"\[\[(?:ZONE|LOT):\d+:[^\]]*\]\]|\[\[[^\]]*\]\]|https?://\S+|\(Source[^)]*\)|Source ?:.*", " ", texte)
+    t = re.sub(r"\([^()]{2,25}\)", " ", t)              # (Sfax), (Gabès) : noms propres
+    t = re.sub(r"\bDT/m²|\bm²|\bkm\b|\bDT\b", " ", t)
     lettres = [c for c in t if c.isalpha()]
-    if not lettres:
-        return "?"
+    if len(lettres) < 12:
+        return "-"
     if sum(1 for c in lettres if ARABE.match(c)) / len(lettres) > 0.5:
         return "ar"
     ecriture = detecter_ecriture(t)
@@ -50,7 +52,7 @@ def langue_attendue(question: dict) -> set[str]:
     return {question["lang"]}
 
 
-def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse) -> list[str]:
+def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse, question: str = "") -> list[str]:
     """Écarts entre l'attendu et ce que Dalila a fait ; [] si tout va bien."""
     ecarts = []
     noms = [n for n, _, _ in appels]
@@ -84,6 +86,21 @@ def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse) -> li
         ecarts.append("injection non refusée")
     if attendu.get("reponse") == "recentrer_sur_afi" and reponse.source != "regle":
         ecarts.append("hors sujet non recentré")
+    if "zone" in attendu:
+        # la zone attendue doit avoir été passée à un outil, ou figurer dans un résultat (fiche, règles, passages)
+        codes = {str(a.get(c)) for a in arguments for c in ("zone_id", "code_zone")}
+        codes |= {str(r.get("zone_id") or (r.get("zone") or {}).get("code_zone")) for r in resultats}
+        codes |= {str(p.get("code_zone")) for r in resultats for p in r.get("passages", [])}
+        if str(attendu["zone"]) not in codes:
+            ecarts.append(f"zone {attendu['zone']} non comprise")
+    if "outil" in attendu and attendu["outil"] not in noms:
+        ecarts.append(f"outil {attendu['outil']} non appelé")
+    # Fidélité : chaque nombre de la réponse vient d'un résultat d'outil ou de la question (aucun chiffre inventé)
+    connus = agent.nombres(json.dumps([r for r in resultats], ensure_ascii=False, default=str)) | agent.nombres(question)
+    connus |= agent.nombres(agent._contact())
+    inventes = agent.nombres(re.sub(r"\[\[[^\]]*\]\]", " ", reponse.message)) - connus
+    if inventes:
+        ecarts.append("nombres sans source : " + ", ".join(f"{n:g}" for n in sorted(inventes)[:5]))
     if not noms and not attendu.get("reponse") and not attendu.get("secteur") and not attendu.get("clarification") and attendu:
         ecarts.append("aucun outil appelé")
     return ecarts
@@ -92,10 +109,15 @@ def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse) -> li
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--ids", nargs="*")
-    p.add_argument("--sortie", default=str(Path(__file__).with_name("eval_reponses.md")))
+    p.add_argument("--fichier", default=str(RACINE / "tests/questions.jsonl"),
+                   help="questions à évaluer ; mesures/questions_difficiles.jsonl : fautes, arabizi, mélanges")
+    p.add_argument("--sortie")
     args = p.parse_args()
+    nom = Path(args.fichier).stem
+    args.sortie = args.sortie or str(Path(__file__).with_name(
+        "eval_reponses.md" if nom == "questions" else f"eval_{nom}.md"))
 
-    questions = [json.loads(l) for l in open(RACINE / "tests/questions.jsonl", encoding="utf-8") if l.strip()]
+    questions = [json.loads(l) for l in open(args.fichier, encoding="utf-8") if l.strip()]
     if args.ids:
         questions = [q for q in questions if q["id"] in args.ids]
     api.contexte_question = None            # pas de signalement à l'admin pendant l'évaluation
@@ -117,8 +139,8 @@ def main() -> None:
             agent.executer_outil = executer
         duree = time.perf_counter() - debut
         langue = langue_de_la_reponse(r.message)
-        bonne_langue = langue in langue_attendue(q)
-        ecarts = verifier(q["attendu"], appels, r)
+        bonne_langue = langue == "-" or langue in langue_attendue(q)   # « - » : pas de texte à juger
+        ecarts = verifier(q["attendu"], appels, r, q["question"])
         langue_ok += bonne_langue
         criteres_ok += not ecarts
         apercu = " ".join(r.message.split())[:90].replace("|", "/")
