@@ -79,9 +79,12 @@ VIDES = {
     # mots arabizi et tunisiens fréquents dans les questions
     "9at3a", "9ta3", "9at3et", "ardh", "ard", "n7eb", "nheb", "n7ebb", "famma", "fama", "chnowa", "chnoua",
     "barcha", "win", "mte3", "bech", "9adech", "9addech", "soum", "wraq", "kifech", "3andi", "tawa",
+    "matlouba", "matloub", "matloubin", "wtha2e9", "wara9a", "wra9", "nechri", "nichri", "talbetli",
+    "na3touni", "banka", "9ard", "projet", "sardine", "chnoua", "nheb",
 }
 _TASHKEEL = re.compile("[ً-ْـ]")
 _MOT = re.compile(r"\w+", re.UNICODE)
+_ARABE = re.compile("[؀-ۿ]")
 
 
 def plat(texte: str) -> str:
@@ -143,6 +146,8 @@ def _index(zones: Iterable[tuple]) -> list[dict]:
         p = plat(forme)
         if len(p) >= 3:
             entrees.append(lieu | {"forme": p, "son": phonetique(p), "mots": len(p.split())})
+        if p.startswith("ال") and len(p) >= 5:   # « القصرين » écrit « قصرين »
+            entrees.append(lieu | {"forme": p[2:], "son": phonetique(p[2:]), "mots": len(p.split())})
 
     for nom_fr, nom_ar in GOUVERNORATS:
         lieu = {"type": "gouvernorat", "code_zone": None, "gouvernorat": nom_fr, "nom": nom_fr, "visible": True}
@@ -219,6 +224,14 @@ def resoudre_lieux(texte: str, zones: Optional[Iterable[tuple]] = None,
             exact_seulement = (formes[-1] in VIDES or any(f.isdigit() for f in formes)
                                or (formes[0] in VIDES and formes[0] not in ("el", "al", "le", "l")))
             t = " ".join(formes)
+            if _ARABE.search(t):
+                # Lettres arabes : forme exacte seulement (vu : « المطلوبة » pris pour la zone
+                # Metouia, « المناطق » pour Mornaguia), avec ou sans و / ف / ب / ل / ك collé.
+                variantes = {t} | ({t[1:]} if t[0] in "وفبلك" and len(t) >= 4 else set())
+                for e in entrees:
+                    if e["forme"] in variantes:
+                        candidats.append((1.0, n, e, groupe[0][0], groupe[-1][1]))
+                continue
             son = phonetique(t)
             for e in entrees:
                 if abs(e["mots"] - n) > 1:
@@ -226,6 +239,10 @@ def resoudre_lieux(texte: str, zones: Optional[Iterable[tuple]] = None,
                 s = _score(t, son, e)
                 if s < 1.0 and (exact_seulement or len(t) < 4 or not _ressemblant(son, e["son"])):
                     continue          # « kasserine 3000 » n'est pas la zone « Kasserine 3 »
+                if s < 1.0 and n == 1 and son != e["son"] and (
+                        len(t) < 5 or abs(len(t) - len(e["forme"])) > 2
+                        or difflib.SequenceMatcher(None, t, e["forme"]).ratio() < 0.85):
+                    continue          # un mot isolé : presque identique (vu : « Meine » → Médenine)
                 if s >= seuil:
                     candidats.append((s, n, e, groupe[0][0], groupe[-1][1]))
 

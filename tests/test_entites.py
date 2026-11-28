@@ -54,6 +54,9 @@ def test_nom_de_zone_sans_son_gouvernorat_et_nom_long():
     "recette du couscous", "quels documents fournir pour acheter un lot ?",
     "hauteur maximale des constructions", "un terrain près de l'aéroport", "n7eb 9at3a",
     "Quelle est la capitale de la France ?",
+    # vus le 28/11 sur tests/questions.jsonl
+    "ما هي الوثائق المطلوبة؟", "ما هي أقرب المناطق الصناعية إلى ميناء؟", "Meine Bank verlangt ein Dokument",
+    "bir arsa arıyorum", "chnowa el wtha2e9 el matlouba bech nechri 9at3a", "3andi projet sardine",
 ])
 def test_aucun_lieu_invente(texte):
     """Vu : « hauteur » pris pour la zone « Mateur », « aéroport » pour « Ariana Aéroport »."""
@@ -77,3 +80,10 @@ def test_sans_base_les_gouvernorats_restent_connus(monkeypatch):
         assert [l["nom"] for l in resoudre_lieux("n7eb 9at3a f gaseline")] == ["Kasserine"]
     finally:
         entites.vider_cache()
+
+
+def test_lettres_arabes_avec_prefixe_ou_sans_article():
+    assert noms("نحب نقارن بين المناطق الصناعية في سوسة وصفاقس") == [
+        ("gouvernorat", None, "Sousse"), ("gouvernorat", None, "Sfax")]
+    assert noms("قصرين") == [("gouvernorat", None, "Kasserine")]
+    assert noms("Monastr") == [("gouvernorat", None, "Monastir")]        # faute de frappe d'une lettre
