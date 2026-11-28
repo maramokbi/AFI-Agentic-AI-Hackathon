@@ -275,7 +275,9 @@ def service_afi(nom: str) -> dict[str, Any]:
     if trouve is None:   # pas le nom exact : recherche par le sens parmi les fiches de service
         from donnees.recherche import rechercher_documents
 
-        for r in rechercher_documents(nom, origines=["connaissance"], k=5):
+        # fiches de service : classement RRF seul (le reclassement léger n'est mesuré que sur les documents ;
+        # vu : « atestation de main levée » donnait la fiche leasing avec lui)
+        for r in rechercher_documents(nom, origines=["connaissance"], k=5, leger=False):
             if SERVICES_ID_MIN <= r["origine_id"] <= SERVICES_ID_MAX and r["verdict"] != "hors_sujet":
                 trouve = next(f for f in fiches if f["id"] == r["origine_id"])
                 break
