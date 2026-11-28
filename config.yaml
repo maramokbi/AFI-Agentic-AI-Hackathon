@@ -75,3 +75,4 @@ agent:
   # Vitesse (mesuré le 27/11 sur un PC sans carte graphique : 72 à 84 s par question avant).
   filets_d_abord: true          # demande claire (zone, lieu, surface, service) : les outils répondent sans le modèle
   reponse_directe: true         # après un outil réussi, pas de second appel au modèle pour une phrase d'introduction
+  routeur_semantique: true      # règles muettes : intention reconnue par le sens (bge-m3, ~0,2 s) avant le modèle

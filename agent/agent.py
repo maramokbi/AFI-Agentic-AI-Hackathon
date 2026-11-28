@@ -895,7 +895,7 @@ def note_contexte(contexte: Optional[dict]) -> str:
 
 def reglages_agent() -> dict:
     """Section « agent » de config.yaml, avec ses valeurs par défaut."""
-    reglages = {"filets_d_abord": True, "reponse_directe": True}
+    reglages = {"filets_d_abord": True, "reponse_directe": True, "routeur_semantique": True}
     try:
         reglages.update(_config().get("agent") or {})
     except Exception:
@@ -944,9 +944,20 @@ def reponse_par_les_outils(message: str, concepts: Optional[list[str]] = None) -
     trois ou quatre appels au modèle, pour une réponse que les outils donnent en moins d'1 s.
     """
     secours = filets(message, concepts, net=True)
-    if not secours or not any(gabarit(n, r) for n, r in secours):
+    if secours and any(gabarit(n, r) for n, r in secours):
+        return _composer("", secours) | {"comprehension": {"source_intention": "regles"}}
+    # Les règles n'ont rien décidé : intention reconnue par le sens (bge-m3), sans LLM (voir agent/comprehension.py).
+    if not reglages_agent().get("routeur_semantique", True):
         return None
-    return _composer("", secours)
+    from agent.comprehension import comprendre, route_par_intention
+
+    comp = comprendre(message, concepts)
+    route = route_par_intention(comp)
+    if isinstance(route, dict):                 # réponse fixe (accueil, hors sujet)
+        return route | {"comprehension": comp.model_dump(include={"intention", "confiance", "source_intention"})}
+    if route and any(gabarit(n, r) for n, r in route):
+        return _composer("", route) | {"comprehension": comp.model_dump(include={"intention", "confiance", "source_intention"})}
+    return None
 
 
 def repondre(message: str, history: Optional[list[dict]] = None,

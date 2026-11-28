@@ -137,6 +137,11 @@ def _prechauffer() -> None:
             prechauffer()
         except Exception as erreur:
             journal.warning("préchauffage de la recherche dans les documents échoué : %s", erreur)
+        try:   # vecteurs des exemples d'intentions (routeur sémantique), ~8 s une fois
+            from agent.intentions import prechauffer as prechauffer_intentions
+            prechauffer_intentions()
+        except Exception as erreur:
+            journal.warning("routeur sémantique indisponible : %s", erreur)
     if not agent.prechauffer():
         journal.warning("Ollama ne répond pas : les questions complexes passeront en mode dégradé.")
     PRECHAUFFAGE["termine"] = True
