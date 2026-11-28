@@ -311,11 +311,16 @@ window.AfiAvis = (function () {
             body: JSON.stringify({ log_id: logId, avis, commentaire: commentaire || null }),
         }).catch(() => null);
     }
-    function ajouter(box, logId, lang) {
+    function ajouter(box, logId, lang, texte) {
         if (!box || !logId) return;
         const T = TXT[lang] || TXT.fr;
-        const el = document.createElement('div');
-        el.className = 'chat-avis';
+        const barre = document.createElement('div');
+        barre.className = 'chat-avis';
+        // Écouter la réponse (lecture vocale) : en tête de barre, gardé quand l'avis est donné
+        if (texte && window.AfiEcoute) barre.appendChild(window.AfiEcoute.bouton(texte, lang));
+        const el = document.createElement('span');
+        el.className = 'ca-zone';
+        barre.appendChild(el);
         el.innerHTML = `<span class="ca-q">${T.q}</span>
             <button type="button" class="ca-btn" data-avis="1" title="${T.oui}" aria-label="${T.oui}"><i data-lucide="thumbs-up"></i></button>
             <button type="button" class="ca-btn" data-avis="-1" title="${T.non}" aria-label="${T.non}"><i data-lucide="thumbs-down"></i></button>`;
@@ -333,11 +338,78 @@ window.AfiAvis = (function () {
             inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') fin(); });
             inp.focus();
         });
-        box.appendChild(el);
+        box.appendChild(barre);
         box.scrollTop = box.scrollHeight;
         if (window.lucide) lucide.createIcons();
     }
     return { ajouter };
+})();
+
+/* Écouter une réponse de Dalila : icône haut-parleur sous chaque réponse. Un clic lit le texte
+   rédigé par Dalila à voix haute (voix du navigateur, sans serveur) ; un second clic l'arrête.
+   Les balises (zones, lots, liens PDF, choix) sont lues comme le visiteur les voit. */
+window.AfiEcoute = (function () {
+    const TXT = {
+        fr: { lire: 'Écouter la réponse', stop: 'Arrêter la lecture' },
+        en: { lire: 'Listen to the answer', stop: 'Stop reading' },
+        ar: { lire: 'الاستماع إلى الإجابة', stop: 'إيقاف القراءة' },
+    };
+    const VOIX = { fr: 'fr-FR', en: 'en-US', ar: 'ar-SA' };
+    let enCours = null;   // bouton de la réponse en cours de lecture
+
+    function texteALire(texte) {
+        return String(texte || '')
+            .replace(/\[\[(?:ZONE|LOT):\d+:([^\]]+)\]\]/g, '$1')
+            .replace(/\[\[PDF:.*?:([^\]:]+)\]\]/g, '')            // lien vers le document : pas lu
+            .replace(/\[\[CHOIX:([^\]]+)\]\]/g, '')                // boutons de choix : pas lus
+            .replace(/https?:\/\/\S+/g, '')
+            .replace(/[*_`#>]/g, '')
+            .replace(/\s*\n\s*/g, '. ')
+            .replace(/(\.\s*){2,}/g, '. ')
+            .trim();
+    }
+    function langueDe(texte, langue) {
+        return /[\u0600-\u06FF]/.test(texte) ? 'ar' : (VOIX[langue] ? langue : 'fr');
+    }
+    function etat(btn, lecture) {
+        const T = TXT[btn.dataset.langue] || TXT.fr;
+        btn.classList.toggle('ca-lecture', lecture);
+        btn.title = lecture ? T.stop : T.lire;
+        btn.setAttribute('aria-label', btn.title);
+        btn.innerHTML = `<i data-lucide="${lecture ? 'square' : 'volume-2'}"></i>`;
+        if (window.lucide) lucide.createIcons();
+    }
+    function arreter() {
+        window.speechSynthesis?.cancel();
+        if (enCours) etat(enCours, false);
+        enCours = null;
+    }
+    function lire(texte, langue, btn) {
+        if (!window.speechSynthesis) return;
+        arreter();
+        const propre = texteALire(texte);
+        if (!propre) return;
+        const code = langueDe(propre, langue);
+        const phrase = new SpeechSynthesisUtterance(propre);
+        phrase.lang = VOIX[code];
+        const voix = window.speechSynthesis.getVoices().find(v => v.lang.startsWith(code));
+        if (voix) phrase.voice = voix;
+        phrase.onend = phrase.onerror = () => { if (enCours === btn) arreter(); };
+        enCours = btn || null;
+        if (btn) etat(btn, true);
+        window.speechSynthesis.speak(phrase);
+    }
+    function bouton(texte, langue) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ca-btn ca-ecouter';
+        btn.dataset.langue = langue || 'fr';
+        etat(btn, false);
+        if (!window.speechSynthesis) btn.hidden = true;           // navigateur sans voix
+        btn.addEventListener('click', () => (enCours === btn ? arreter() : lire(texte, langue, btn)));
+        return btn;
+    }
+    return { bouton, lire, arreter, texteALire };
 })();
 
 // Base absolue des routes /carte/... — indispensable dès que l'app n'est pas servie à la
@@ -7037,7 +7109,7 @@ function getTTS() { try { return localStorage.getItem(TTS_KEY) === '1'; } catch 
 function setTTS(enabled) {
     try { localStorage.setItem(TTS_KEY, enabled ? '1' : '0'); } catch (e) {}
     updateTTSUI();
-    if (!enabled) window.speechSynthesis?.cancel();
+    if (!enabled) window.AfiEcoute?.arreter();
 }
 function toggleTTS() { setTTS(!getTTS()); }
 function updateTTSUI() {
@@ -7051,13 +7123,7 @@ function updateTTSUI() {
 const TTS_LANG_MAP = { fr: 'fr-FR', en: 'en-US', ar: 'ar-SA' };
 function speakText(text) {
     if (!getTTS() || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const clean = String(text).replace(/\[\[(?:ZONE|LOT):\d+:([^\]]+)\]\]/g, '$1').replace(/\[\[CHOIX:([^\]]+)\]\]/g, '$1 ?').replace(/[*_`#>]/g, '');
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = TTS_LANG_MAP[lang] || 'fr-FR';
-    const voice = window.speechSynthesis.getVoices().find(v => v.lang.startsWith(utter.lang.split('-')[0]));
-    if (voice) utter.voice = voice;
-    window.speechSynthesis.speak(utter);
+    window.AfiEcoute.lire(text, lang);   // même lecteur que l'icône « Écouter » de chaque réponse
 }
 
 /* ── Dictée vocale (Web Speech API) — micro du champ de saisie du chatbot. ── */
@@ -7145,7 +7211,7 @@ function sendChatbot(msg, intent) {
             if (chatHistory.length <= 2) chargerConversationsChat();   // nouvelle conversation : apparaît dans la barre latérale
             // Réponse en messages courts (AfiDecoupage, header) ; avis et éventuelle ouverture de zone après le dernier
             window.AfiDecoupage.afficher(resp, (m, cls) => appendChatMsg(m, cls, 'chatbotMessages'), () => {
-                window.AfiAvis?.ajouter(document.getElementById('chatbotMessages'), logId, lang);   // avis du promoteur
+                window.AfiAvis?.ajouter(document.getElementById('chatbotMessages'), logId, lang, resp);   // avis du promoteur
                 // Nom de zone saisi seul : ouverture du plan de la zone (ChatbotController::zoneSeule)
                 if (action?.type === 'zone' && action.id) setTimeout(() => openZoneFromChat(action.id), 700);
             }, c => sendChatbot(c));   // choix cliquables [[CHOIX:…]] : envoyés comme réponse du promoteur
@@ -7169,7 +7235,7 @@ function viderConversationChat() {
     const box = document.getElementById('chatbotMessages');
     [...box.children].forEach(el => { if (el.id !== 'cgpAccueil') el.remove(); });
     chatHistory.length = 0;
-    window.speechSynthesis?.cancel();
+    window.AfiEcoute?.arreter();
 }
 function nouvelleConversationChat() {
     viderConversationChat();

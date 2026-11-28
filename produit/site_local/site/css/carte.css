@@ -2617,6 +2617,9 @@ html[dir="rtl"] .zp2-card:hover .zp2-go { transform: scaleX(-1) translateX(2px);
 .chat-avis .ca-btn[data-avis="1"]:hover { background: #dcfce7; color: #15803d; border-color: #86efac; }
 .chat-avis .ca-btn[data-avis="-1"]:hover { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
 .chat-avis .ca-merci { color: #15803d; font-weight: 700; }
+.chat-avis .ca-zone { display: contents; }
+.chat-avis .ca-ecouter:hover, .chat-avis .ca-ecouter.ca-lecture { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+.chat-avis .ca-ecouter.ca-lecture svg { fill: currentColor; }
 .chat-avis .ca-com { display: flex; gap: 6px; width: 100%; }
 .chat-avis .ca-com input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: 12px; font-family: inherit; }
 .chat-avis .ca-com button { border: none; border-radius: 8px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 700; padding: 5px 10px; cursor: pointer; font-family: inherit; }

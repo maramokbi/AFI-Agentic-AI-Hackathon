@@ -10,3 +10,12 @@ def test_dalila_reflechit_pendant_l_attente():
     assert "appendChatMsg(t('dalilaReflechit'), 'bot typing'" in site
     assert site.count("dalilaReflechit:") == 3                     # français, anglais, arabe
     assert "Dalila réfléchit" in (RACINE / "produit/widget/index.html").read_text(encoding="utf-8")
+
+
+def test_icone_pour_ecouter_chaque_reponse():
+    """Sous chaque réponse : un haut-parleur lit à voix haute le texte rédigé par Dalila."""
+    site = (RACINE / "produit/site_local/site/index.html").read_text(encoding="utf-8")
+    assert "window.AfiEcoute = (function ()" in site and "Écouter la réponse" in site
+    assert "AfiAvis?.ajouter(document.getElementById('chatbotMessages'), logId, lang, resp)" in site
+    assert "window.AfiEcoute.lire(text, lang)" in site          # lecture automatique : même lecteur
+    assert ".ca-ecouter" in (RACINE / "produit/site_local/site/css/carte.css").read_text(encoding="utf-8")
