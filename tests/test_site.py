@@ -19,3 +19,10 @@ def test_icone_pour_ecouter_chaque_reponse():
     assert "AfiAvis?.ajouter(document.getElementById('chatbotMessages'), logId, lang, resp)" in site
     assert "window.AfiEcoute.lire(text, lang)" in site          # lecture automatique : même lecteur
     assert ".ca-ecouter" in (RACINE / "produit/site_local/site/css/carte.css").read_text(encoding="utf-8")
+
+
+
+def test_bulles_dans_le_sens_de_la_langue():
+    """Vu : une réponse en arabe s'affichait de gauche à droite (« (3 » au lieu de « 3) »)."""
+    site = (RACINE / "produit/site_local/site/index.html").read_text(encoding="utf-8")
+    assert "div.dir = 'auto';" in site

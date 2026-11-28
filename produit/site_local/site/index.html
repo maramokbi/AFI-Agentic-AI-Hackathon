@@ -7317,6 +7317,7 @@ function appendChatMsg(text, cls, containerId) {
     const div = document.createElement('div');
     div.id = id;
     div.className = 'chat-msg ' + cls;
+    div.dir = 'auto';   // une réponse en arabe s'écrit de droite à gauche (« 3) » et non « (3 »)
     if (cls.includes('bot') && !cls.includes('typing')) {
         div.innerHTML = formatChatMessage(text);
     } else {
