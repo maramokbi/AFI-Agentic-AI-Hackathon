@@ -74,6 +74,12 @@ MARQUEURS = {
     # Les formes les plus distinctives sont pondérées plus fortement ci-dessous.
     "tn": {"barcha", "barsha", "chnowa", "chnoua", "chniya", "famma", "fama",
            "tawa", "bech", "mte3", "yaser", "3lech", "n7eb", "n7ebb", "win",
+           # arabizi sans chiffres (liste reprise de RAFIK, branche origin/RAFIK, textnorm.py)
+           "chnia", "nheb", "nhebb", "3andi", "3andna", "mta3", "kifech", "kifeh", "9addech",
+           "9adech", "qaddech", "wa9tech", "behi", "lyoum", "ghodwa", "mouch", "mech", "aleh",
+           "chkoun", "bich", "taw", "zeda", "7atta", "ya3ni", "nejjem", "najjem", "tnajjem",
+           "lezem", "lazem", "lazmin", "elli", "illi", "nekhou", "nekhdhou", "nechri", "nbi3",
+           "nbni", "nkaren", "n9aren", "fi", "mel", "lel", "wra9", "wara9a", "soum",
            "برشة", "برشا", "شنوة", "شنية", "فما", "توا", "باش", "متاع",
            "ياسر", "علاش", "نحب", "وين", "عندي"},
     "dz": {"bezzaf", "bzaf", "wesh", "wach", "kifash", "rani", "nebghi",
@@ -96,7 +102,9 @@ MOTS_LATINS = {
            "best", "need", "looking"},
     "de": {"ich", "mochte", "suche", "ein", "eine", "der", "die", "das",
            "und", "fur", "mit", "wo", "wie", "viel", "was", "welche", "ist",
-           "grundstuck", "kosten", "bei", "brauche", "gibt", "bank"},
+           "grundstuck", "kosten", "bei", "brauche", "gibt", "bank", "industriegebiete",
+           "industriegebiet", "gewerbegebiet", "grundstucke", "unterlagen", "preis", "nahe",
+           "hafen", "flughafen", "im", "den", "dem", "zu", "von"},
     "tr": {"ben", "bir", "icin", "arsa", "istiyorum", "nerede", "ne",
            "kadar", "fiyat", "ve", "bu", "var", "mi", "mu", "nasil",
            "hangi", "bolge", "sanayi", "banka", "kredi"},
@@ -142,7 +150,9 @@ def _scores_langue(texte, ecriture, toks):
         scores[dial] += poids[dial] * len(cles & marq)
     if ecriture == "latin":
         for l, mots in MOTS_LATINS.items():
-            scores[l] += len(cles & mots)
+            # un mot long et propre à une langue (« Industriegebiete ») pèse plus qu'un petit mot
+            # partagé (« in ») : vu « Industriegebiete in Sousse » détecté anglais
+            scores[l] += sum(2 if len(m) >= 8 else 1 for m in cles & mots)
         low = texte.lower()
         scores["tr"] += 3 * len(re.findall(r"[ığş]", low))
         scores["de"] += 3 * len(re.findall(r"[äß]", low))
@@ -206,6 +216,11 @@ class Lexique:
         k = cle(tok)
         if k in self.exact:
             return set(self.exact[k])
+        if re.search(r"[\u0600-\u06FF]", k):
+            # « المطار » → « مطار » ; « والميناء », « بالمنطقة » → sans le و / ب / ل / ف / ك collé
+            for variante in (re.sub(r"^ال", "", k), re.sub(r"^[وفبلك]", "", k), re.sub(r"^[وفبلك]?ال", "", k)):
+                if variante != k and len(variante) >= 3 and variante in self.exact:
+                    return set(self.exact[variante])
         if est_arabizi:
             sk = squelette(k)
             if len(sk) >= 2 and len(self.skel.get(sk, ())) >= 1:
