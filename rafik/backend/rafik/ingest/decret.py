@@ -120,6 +120,10 @@ def _ar_lois_tn() -> dict[int, str]:
     soup = BeautifulSoup(html, "html.parser")
     t = "\n" + _texte(soup)
     t = re.sub(r"الرائد الرسمي للجمهورية التونسية[^\n]*\n?(---[^\n]*)?", "\n", t)
+    # en-têtes de page du JORT restés dans le texte (« Page 14 », « --- ») : retirés
+    t = re.sub(r"\n\s*(?:---\s*)?Page\s+\d+\s*(?=\n)", "\n", t)
+    t = re.sub(r"\n\s*---\s*(?=\n)", "\n", t)
+    t = re.sub(r"\)(\d+)\(", r"(\1)", t)  # parenthèses inversées par l'extraction : « )30( » → « (30) »
     return _decouper_ar(t)
 
 

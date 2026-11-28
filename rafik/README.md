@@ -75,7 +75,7 @@ Démonstration reproductible : `RAFIK_DATE_REFERENCE=2026-11-28`.
 | Recherche (RAG) | **19 / 22** dans les 5 premiers, 14 / 22 en 1re position | `mesures/eval_recherche.md` (FR, AR, tunisien, arabizi ; hybride vs plein texte vs vecteurs) |
 | Agent de bout en bout | **11 / 11** scénarios | `mesures/eval_agent.md` : seuils, art. 104 en arabe, commission en tunisien, saisie en arabizi, refus, document piégé, version 2016, cohérence FR / AR |
 | Temps de réponse | médiane **5,7 s**, max 16 s | GPU RTX A2000 8 Go (le premier appel charge le modèle : ~1 min) |
-| Version dans le temps | ✅ | un dossier de 2016 lit l'article 53 dans sa rédaction initiale (sans TUNEPS) |
+| Version dans le temps | ✅ | un dossier de 2016 lit l'article 53 dans sa rédaction initiale (1er paragraphe : publication par voie de presse et site web) ; depuis le 11/05/2018, la publication sur TUNEPS figure au 1er paragraphe |
 
 Chaque réponse passe par des contrôles en code : nombres et dates présents dans les résultats d'outils, articles
 cités renvoyés par un outil **et** correspondant au passage (similarité bge-m3 + recouvrement littéral), langue de la
