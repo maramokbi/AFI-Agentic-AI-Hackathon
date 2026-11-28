@@ -117,21 +117,25 @@ PRECHAUFFAGE = {"termine": False}
 
 
 def _prechauffer() -> None:
-    """Charge les noms de lieux, Qwen, et le modèle de recherche de P2 s'il est installé :
-    sans cela, la première question est lente. /health dit quand c'est terminé."""
+    """Charge les noms de lieux, le modèle de recherche de P2 s'il est installé, puis Qwen :
+    sans cela, la première question est lente. /health dit quand c'est terminé.
+
+    La recherche passe avant Qwen : elle sert à la voie rapide, et sur un PC de 16 Go, charger
+    bge-m3 quand Qwen occupe déjà la mémoire faisait planter l'API (vu le 28/11).
+    """
     try:
         from donnees.entites import resoudre_lieux
         resoudre_lieux("préchauffage")
     except Exception as erreur:
         journal.warning("noms de lieux non chargés : %s", erreur)
-    if not agent.prechauffer():
-        journal.warning("Ollama ne répond pas : les questions complexes passeront en mode dégradé.")
     if agent.RECHERCHE_DOCUMENTS:
         try:
             from donnees.recherche import prechauffer
             prechauffer()
         except Exception as erreur:
             journal.warning("préchauffage de la recherche dans les documents échoué : %s", erreur)
+    if not agent.prechauffer():
+        journal.warning("Ollama ne répond pas : les questions complexes passeront en mode dégradé.")
     PRECHAUFFAGE["termine"] = True
     journal.info("préchauffage terminé")
 

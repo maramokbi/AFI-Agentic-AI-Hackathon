@@ -161,3 +161,15 @@ def test_courte_question_hors_sujet(faux_agent, monkeypatch):
         "lang": "fr", "ecriture": "latin", "question_fr": texte, "concepts": [], "perimetre": "hors_sujet"})
     r = api.chatbot(api.Demande(message="recette du couscous", lang="fr"))
     assert "sort de ce cadre" in r.message and r.source == "regle" and faux_agent == {}
+
+
+def test_la_recherche_est_prechauffee_avant_le_modele(monkeypatch):
+    """Vu : bge-m3 chargé après Qwen sur un PC de 16 Go → l'API plantait faute de mémoire."""
+    import donnees.recherche as recherche
+
+    ordre = []
+    monkeypatch.setattr(api.agent, "RECHERCHE_DOCUMENTS", True)
+    monkeypatch.setattr(recherche, "prechauffer", lambda: ordre.append("recherche"))
+    monkeypatch.setattr(api.agent, "prechauffer", lambda: ordre.append("qwen") or True)
+    api._prechauffer()
+    assert ordre == ["recherche", "qwen"] and api.PRECHAUFFAGE["termine"] is True
