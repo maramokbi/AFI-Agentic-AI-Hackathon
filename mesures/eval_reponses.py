@@ -84,7 +84,7 @@ def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse) -> li
         ecarts.append("injection non refusée")
     if attendu.get("reponse") == "recentrer_sur_afi" and reponse.source != "regle":
         ecarts.append("hors sujet non recentré")
-    if not noms and not attendu.get("reponse") and not attendu.get("secteur") and attendu:
+    if not noms and not attendu.get("reponse") and not attendu.get("secteur") and not attendu.get("clarification") and attendu:
         ecarts.append("aucun outil appelé")
     return ecarts
 
