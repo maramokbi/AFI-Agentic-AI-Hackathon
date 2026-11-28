@@ -25,6 +25,7 @@ import ollama
 import yaml
 
 from agent import chrono                          # durées écrites dans le journal de l'API
+from agent import garde                           # garde-fous : documents piégés, sources, écritures
 from agent import outils as outils_csv            # anciens outils sur CSV (tests, secours)
 from donnees.entites import GOUVERNORATS as _GOUVERNORATS_P2
 from donnees.entites import resoudre_lieux        # résolveur de lieux commun (fautes, arabizi)
@@ -370,7 +371,7 @@ def gabarit_documents(resultat: dict) -> str:
 
     Le texte affiché est toujours l'original (champ « texte ») : il fait foi pour les chiffres.
     """
-    passages = resultat.get("passages") or []
+    passages = garde.passages_fiables(resultat.get("passages") or [])   # seulement les extraits pertinents
     if resultat.get("verdict") == "hors_sujet" or not passages:
         return ""   # « je n'ai pas trouvé » et le contact de l'AFI s'appliquent
     blocs = ["Information à confirmer auprès de l'AFI :"] if resultat.get("verdict") == "incertain" else []
@@ -783,9 +784,18 @@ def _completer_documents(arguments: Any) -> dict:
 
 
 def executer_outil(nom: str, arguments: Any) -> dict:
-    """Exécute un outil demandé par Qwen ou par les filets ; sa durée va dans le journal."""
+    """Exécute un outil demandé par Qwen ou par les filets ; sa durée va dans le journal.
+
+    Garde-fou : le texte des documents est assaini (une instruction cachée dans un document est retirée
+    avant que le modèle ou le visiteur ne la lise).
+    """
     with chrono.mesurer(f"outil {nom}"):
-        return _executer_outil(nom, arguments)
+        resultat = _executer_outil(nom, arguments)
+    if nom in ("rechercher_documents", "regles_zone", "service_afi"):
+        resultat, piege = garde.assainir_resultat(resultat)
+        if piege:
+            resultat["document_suspect"] = True
+    return resultat
 
 
 def _executer_outil(nom: str, arguments: Any) -> dict:
@@ -930,8 +940,8 @@ def _composer(texte: str, appels: list[tuple[str, dict]]) -> dict:
     resultats = [r for _, r in appels]
 
     # Étape 5 : un nombre qui ne vient d'aucun outil → on ne garde que le gabarit.
-    if not chiffres_verifies(texte, resultats):
-        texte = ""
+    if not chiffres_verifies(texte, resultats) or garde.ecriture_etrangere(texte):
+        texte = ""   # un nombre sans source, ou une phrase en chinois / cyrillique : on garde le gabarit seul
 
     if any(r.get("ok") and gabarit(n, r) for n, r in appels):
         # Étape 4 : la liste vient du gabarit, on ne garde de Qwen que sa phrase d'introduction.

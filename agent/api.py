@@ -241,6 +241,9 @@ def _chatbot(demande: Demande) -> Reponse:
     lang, ecriture = langue_de_la_reponse(compris, historique, lang_bouton, demande.lang)
     with chrono.mesurer("rediger"):
         message = rediger(resultat["message"], lang, ecriture)
+    ecart = agent.garde.langue_incorrecte(message, lang)
+    if ecart:   # suivi : la réponse n'est pas dans la langue de la question (voir mesures/)
+        journal.warning("langue de la réponse : %s (« %s », langue %s)", ecart, demande.message[:60], lang)
     return Reponse(
         message=message,
         log_id=next(_numero_journal),

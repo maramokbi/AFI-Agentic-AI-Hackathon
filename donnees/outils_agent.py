@@ -312,7 +312,8 @@ def rechercher_documents(question_fr: str, question_originale: Optional[str] = N
     verdict = res[0]["verdict"] if res else "hors_sujet"
     sortie = {"ok": True, "verdict": verdict, "confiance": res[0]["confiance"] if res else None,
               "passages": [{"texte": r["texte"], "source": r["citation"], "url_page": r["url_page"],
-                            "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"]}
+                            "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"],
+                            "origine_id": r.get("origine_id"), "similarite": r.get("similarite")}
                            for r in (res if verdict != "hors_sujet" else [])]}
     if verdict != "pertinent":
         q = _question.get() or {}
