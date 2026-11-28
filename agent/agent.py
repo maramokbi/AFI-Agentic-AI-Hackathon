@@ -456,11 +456,12 @@ def reponse_degradee(question: str, concepts: Optional[list[str]] = None) -> dic
     par_outils = reponse_par_les_outils(question, concepts)
     if par_outils is not None:
         return par_outils
-    morceaux = [m for m in rechercher(question, 1) if m.get("verdict") != "hors_sujet" and m.get("texte")]
+    # Seulement un passage sûr (verdict « pertinent ») : vu, un passage « incertain » sans rapport
+    # (« Financement : les mécanismes... ») donné pour « el banka talbetli wara9a ».
+    morceaux = [m for m in rechercher(question, PASSAGES_AFFICHES) if m.get("verdict") == "pertinent" and m.get("texte")]
     if morceaux:
-        m = morceaux[0]
-        return {"message": f"{m['texte']}\nSource : {m.get('source', '')}",
-                "source": "faq", "action": None, "outils": []}
+        documents = {"ok": True, "verdict": "pertinent", "passages": morceaux}
+        return {"message": gabarit_documents(documents), "source": "faq", "action": None, "outils": []}
     corps = "\n\n".join(p for p in (MESSAGE_INDISPONIBLE, _contact()) if p)
     return {"message": corps, "source": "regle", "action": None, "outils": []}
 

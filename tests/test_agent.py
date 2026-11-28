@@ -558,3 +558,15 @@ def test_deux_gouvernorats_une_liste_chacun(monkeypatch):
     monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
     r = agent.repondre("Comparez les zones de Sousse et de Monastir", concepts=["Lieu:Sousse", "Lieu:Monastir"])
     assert recu == ["Sousse", "Monastir"] and "Sousse I" in r["message"] and "Monastir I" in r["message"]
+
+
+def test_mode_degrade_seulement_avec_un_passage_sur(monkeypatch):
+    brancher(monkeypatch, TimeoutError("30 s dépassées"))
+    monkeypatch.setattr(agent, "rechercher", lambda q, k=5: [
+        {"texte": "Financement : les mécanismes de financement...", "source": "Guide", "verdict": "incertain"}])
+    r = agent.repondre("Que pensez-vous de mon projet ?")
+    assert "Financement" not in r["message"] and "Je n'arrive pas à répondre" in r["message"]
+
+    monkeypatch.setattr(agent, "rechercher", lambda q, k=5: [dict(ARTICLE_10, verdict="pertinent")])
+    r = agent.repondre("Que pensez-vous de mon projet ?")
+    assert r["source"] == "faq" and "Article 10 Hauteur (p. 39)" in r["message"] and "[[PDF:" in r["message"]
