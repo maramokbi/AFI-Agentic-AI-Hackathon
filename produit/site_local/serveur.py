@@ -12,6 +12,7 @@ Puis ouvrir http://localhost:8000/#assistant
 Ports de l'équipe (FUSION.md) : agent + page 8000, admin 8001, voix 8002, moteur vocal 8003.
 """
 
+import logging
 import mimetypes
 import urllib.request
 from pathlib import Path
@@ -42,11 +43,15 @@ async def chatbot_du_site(requete: Request) -> JSONResponse:
         # chatbot() appelle Ollama : on le lance hors de la boucle pour ne pas bloquer le serveur.
         from starlette.concurrency import run_in_threadpool
         reponse = await run_in_threadpool(chatbot, demande)
-    except Exception as erreur:
-        return JSONResponse({"success": False, "message": f"Erreur locale : {erreur}"})
+    except Exception:
+        # Le détail reste dans la console : la page ne montre jamais une erreur technique.
+        logging.getLogger("dalila").exception("POST /chatbot a échoué")
+        from agent.agent import MESSAGE_INDISPONIBLE
+        return JSONResponse({"success": False, "message": MESSAGE_INDISPONIBLE})
     return JSONResponse({
         "success": True, "message": reponse.message,
         "log_id": reponse.log_id, "action": reponse.action,
+        "lang": reponse.lang,   # la page lit et dicte dans la langue du visiteur
     })
 
 
@@ -57,9 +62,15 @@ async def avis_du_site(requete: Request) -> JSONResponse:
     corps = await requete.json()
     if str(corps.get("avis")) in ("0", "-1", "false", "False"):
         try:
+            from agent.api import reponse_retenue
             from donnees.signalements import signaler
-            signaler(f"Réponse n° {corps.get('log_id')} jugée pas utile", type="avis_negatif",
-                     details={"log_id": corps.get("log_id"), "commentaire": corps.get("commentaire")})
+            echange = reponse_retenue(corps.get("log_id")) or {}
+            # La vraie question : l'admin la voit, et les avis sur une même question sont regroupés.
+            question = echange.get("question") or f"Réponse n° {corps.get('log_id')} jugée pas utile"
+            signaler(question, lang=echange.get("lang"), type="avis_negatif",
+                     details={"log_id": corps.get("log_id"), "commentaire": corps.get("commentaire"),
+                              "reponse_donnee": (echange.get("reponse") or "")[:2000],
+                              "source": echange.get("source")})
         except Exception:
             pass   # l'avis ne doit jamais faire échouer la page
     return JSONResponse({"success": True})

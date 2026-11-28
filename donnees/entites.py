@@ -82,6 +82,9 @@ VIDES = {
     "matlouba", "matloub", "matloubin", "wtha2e9", "wara9a", "wra9", "nechri", "nichri", "talbetli",
     "na3touni", "banka", "9ard", "projet", "sardine", "chnoua", "nheb",
     "9rib", "qrib", "9rayeb", "grib",          # « près de » : vu « 9rib mel port » pris pour El Krib
+    # le pays n'est pas le gouvernorat de Tunis (audit du 28/11 : « factory in Tunisia » → Tunis).
+    # « tounes », « tunus » et « تونس » restent : ils désignent aussi la ville.
+    "tunisia", "tunisie", "tunesien", "tunisian", "tunisien", "tunisienne", "tunisiens", "tunisiennes",
 }
 _TASHKEEL = re.compile("[ً-ْـ]")
 _MOT = re.compile(r"\w+", re.UNICODE)

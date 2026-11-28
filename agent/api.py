@@ -8,6 +8,7 @@ Lancement : uvicorn agent.api:app --reload --port 8000
 Test      : http://localhost:8000/docs
 """
 
+import collections
 import contextlib
 import itertools
 import logging
@@ -109,6 +110,29 @@ app.add_middleware(
 
 _numero_journal = itertools.count(1)
 
+# Dernières réponses données (log_id → question, réponse, langue) : un avis « pas utile » envoyé
+# par la page retrouve ainsi la question à laquelle il se rapporte (audit du 28/11 : l'admin
+# recevait « Réponse n° 12 jugée pas utile », sans la question).
+REPONSES_RECENTES: "collections.OrderedDict[int, dict]" = collections.OrderedDict()
+REPONSES_GARDEES = 2000
+_verrou_reponses = threading.Lock()
+
+
+def _retenir(log_id: int, question: str, reponse: "Reponse") -> None:
+    with _verrou_reponses:
+        REPONSES_RECENTES[log_id] = {"question": question, "reponse": reponse.message,
+                                     "lang": reponse.lang, "source": reponse.source}
+        while len(REPONSES_RECENTES) > REPONSES_GARDEES:
+            REPONSES_RECENTES.popitem(last=False)
+
+
+def reponse_retenue(log_id: Any) -> Optional[dict]:
+    """Question et réponse d'un log_id récent, ou None (trop ancien, ou API redémarrée)."""
+    try:
+        return REPONSES_RECENTES.get(int(log_id))
+    except (TypeError, ValueError):
+        return None
+
 # Un simple bonjour reçoit le message d'accueil, sans appeler le modèle.
 _SALUTATION = re.compile(
     r"(?:bonjour|bonsoir|salut|coucou|hello|hi|hey|good (?:morning|evening)|salam|salem|"
@@ -166,6 +190,37 @@ def _base_joignable() -> bool:
         return False
 
 
+class RequeteSparql(BaseModel):
+    """Requête SPARQL de lecture (SELECT ou ASK) sur l'ontologie ; préfixes dal:, skos:... ajoutés."""
+
+    requete: str = Field(..., max_length=4000)
+
+
+@app.get("/ontologie")
+def ontologie():
+    """L'ontologie de Dalila en Turtle (OWL/RDF) : concepts, formes en 8 langues, zones, services."""
+    from fastapi.responses import FileResponse, PlainTextResponse
+
+    from ontologie.generer import FICHIER
+    if not FICHIER.exists():
+        return PlainTextResponse("Ontologie non générée : python -m ontologie.generer", status_code=404)
+    return FileResponse(FICHIER, media_type="text/turtle; charset=utf-8", filename="dalila.ttl")
+
+
+@app.post("/ontologie/sparql")
+def ontologie_sparql(demande: RequeteSparql) -> dict[str, Any]:
+    """Résultats d'une requête SELECT/ASK (500 lignes au plus). Toute écriture est refusée."""
+    from fastapi import HTTPException
+
+    from ontologie.requetes import sparql
+    try:
+        return {"resultats": sparql(demande.requete)}
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur))
+    except Exception as erreur:   # requête mal écrite
+        raise HTTPException(status_code=400, detail=f"Requête invalide : {str(erreur)[:300]}")
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     """Dit si le service répond, quelles parties sont simulées, et l'état des données."""
@@ -185,9 +240,27 @@ def health() -> dict[str, Any]:
 def chatbot(demande: Demande) -> Reponse:
     """normaliser() → agent → rediger(), avec la durée de chaque étape dans le journal."""
     with chrono.question() as etapes:
-        reponse = _chatbot(demande)
+        try:
+            reponse = _chatbot(demande)
+        except Exception:
+            # Base arrêtée, outil en erreur... : un message honnête, jamais une erreur 500.
+            journal.exception("question en échec : « %s »", demande.message[:60])
+            reponse = _reponse_de_secours(demande)
+    _retenir(reponse.log_id, demande.message, reponse)
     journal.info("durées « %s » (source %s) : %s", demande.message[:60], reponse.source, chrono.resume(etapes))
     return reponse
+
+
+def _reponse_de_secours(demande: Demande) -> Reponse:
+    """Réponse quand la chaîne a échoué : message fixe dans la langue de la question si possible."""
+    lang, ecriture = demande.lang, "arabe" if demande.lang == "ar" else "latin"
+    with contextlib.suppress(Exception):
+        compris = normaliser(demande.message, use_llm=False)
+        lang, ecriture = compris.get("lang") or lang, compris.get("ecriture", ecriture)
+    message = agent.MESSAGE_INDISPONIBLE
+    with contextlib.suppress(Exception):
+        message = rediger(message, lang, ecriture)
+    return Reponse(message=message, log_id=next(_numero_journal), source="regle", action=None, lang=lang)
 
 
 def _chatbot(demande: Demande) -> Reponse:
@@ -198,6 +271,12 @@ def _chatbot(demande: Demande) -> Reponse:
     Sinon, voie complète : normaliser() avec le modèle, puis l'agent.
     """
     historique = [{"role": h.role, "content": h.content} for h in demande.history]
+
+    # Base de P2 arrêtée : sans données, ni les outils ni le modèle ne peuvent répondre juste.
+    # Message honnête tout de suite (audit du 28/11 : une question attendait plus de 400 s).
+    if agent.SUR_BASE and not _base_joignable():
+        journal.warning("base injoignable : réponse de secours pour « %s »", demande.message[:60])
+        return _reponse_de_secours(demande)
 
     # Bouton traduit (« Contact the AFI ») : l'agent reçoit le libellé français, la réponse
     # garde la langue du bouton.

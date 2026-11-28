@@ -36,11 +36,13 @@ def chemin(nom: str) -> Path:
 
 
 def dsn() -> str:
+    """Chaîne de connexion. connect_timeout : sans lui, une base arrêtée bloquait une question
+    plus de 400 s (130 s par tentative, mesuré à l'audit du 28/11) ; 3 s par défaut."""
     e = os.environ.get
     return (
         f"host={e('DB_HOST', '127.0.0.1')} port={e('DB_PORT', '5432')} "
         f"dbname={e('DB_NAME', 'dalila')} user={e('DB_USER', 'dalila')} "
-        f"password={e('DB_PASSWORD', 'dalila')}"
+        f"password={e('DB_PASSWORD', 'dalila')} connect_timeout={e('DB_CONNECT_TIMEOUT', '3')}"
     )
 
 
@@ -67,6 +69,14 @@ def connexion():
 
 
 _locale = __import__("threading").local()
+PAUSE_APRES_PANNE_S = 30
+_derniere_panne = {"instant": None}
+
+
+def base_en_panne() -> bool:
+    """Vrai si la dernière connexion de lecture a échoué il y a moins de PAUSE_APRES_PANNE_S."""
+    instant = _derniere_panne["instant"]
+    return instant is not None and __import__("time").monotonic() - instant < PAUSE_APRES_PANNE_S
 
 
 def connexion_lecture():
@@ -84,7 +94,16 @@ def connexion_lecture():
             return conn
         except psycopg.Error:
             conn.close()
-    conn = connexion()
+    if base_en_panne():
+        # Base arrêtée : on ne réessaie pas à chaque outil (3 s chacun ; vu 122 s pour une question).
+        raise psycopg.OperationalError("base injoignable : nouvel essai dans moins de "
+                                       f"{PAUSE_APRES_PANNE_S} s")
+    try:
+        conn = connexion()
+    except psycopg.OperationalError:
+        _derniere_panne["instant"] = __import__("time").monotonic()
+        raise
+    _derniere_panne["instant"] = None
     conn.autocommit = True
     try:
         conn.execute("SET hnsw.ef_search = 100")

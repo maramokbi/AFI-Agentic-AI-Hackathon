@@ -208,3 +208,47 @@ def test_la_reponse_suit_la_langue_de_la_question(faux_agent, monkeypatch):
 
     api.chatbot(api.Demande(message="عرض القطع", lang="fr"))
     assert recu[-1] == ("ar", "arabe")
+
+
+def test_une_panne_donne_un_message_et_non_une_erreur(faux_agent, monkeypatch):
+    """Audit du 28/11 : base arrêtée → erreur 500 (API) ou « Erreur locale : ... » (page)."""
+    def panne(*a, **k):
+        raise ConnectionError("connection timeout expired")
+    monkeypatch.setattr(api.agent, "repondre", panne)
+    r = api.chatbot(api.Demande(message="Je cherche un lot à Sfax", lang="fr"))
+    assert r.message == api.agent.MESSAGE_INDISPONIBLE and r.source == "regle"
+    assert "timeout" not in r.message
+
+
+def test_l_avis_retrouve_sa_question(faux_agent):
+    r = api.chatbot(api.Demande(message="Je cherche un lot à Sfax", lang="fr"))
+    echange = api.reponse_retenue(r.log_id)
+    assert echange["question"] == "Je cherche un lot à Sfax" and echange["reponse"] == r.message
+    assert api.reponse_retenue("pas un nombre") is None
+
+
+def test_la_connexion_a_la_base_a_un_delai():
+    from donnees.reglages import dsn
+    assert "connect_timeout=" in dsn()
+
+
+def test_base_arretee_reponse_immediate(faux_agent, monkeypatch):
+    monkeypatch.setattr(api.agent, "SUR_BASE", True)
+    monkeypatch.setattr(api, "_base_joignable", lambda: False)
+    monkeypatch.setattr(api.agent, "repondre", lambda *a, **k: pytest.fail("ni outils ni modèle sans base"))
+    r = api.chatbot(api.Demande(message="Je cherche un lot à Sfax", lang="fr"))
+    assert r.message == api.agent.MESSAGE_INDISPONIBLE
+
+
+def test_pas_de_nouvel_essai_juste_apres_une_panne(monkeypatch):
+    import psycopg
+    from donnees import reglages
+    essais = []
+    monkeypatch.setattr(reglages, "connexion", lambda: essais.append(1) or (_ for _ in ()).throw(
+        psycopg.OperationalError("connection timeout expired")))
+    monkeypatch.setattr(reglages._locale, "conn", None, raising=False)
+    monkeypatch.setitem(reglages._derniere_panne, "instant", None)
+    for _ in range(3):
+        with pytest.raises(psycopg.OperationalError):
+            reglages.connexion_lecture()
+    assert len(essais) == 1 and reglages.base_en_panne()

@@ -84,9 +84,17 @@ MARQUEURS = {
            "ياسر", "علاش", "نحب", "وين", "عندي"},
     "dz": {"bezzaf", "bzaf", "wesh", "wach", "kifash", "rani", "nebghi",
            "nabghi", "dork", "بزاف", "واش", "كيفاش", "راني", "نبغي", "درك",
-           "بلاصة", "راهو", "لي", "نحتاجها", "نبني", "لوت"},
+           "بلاصة", "راهو", "لي", "نحتاجها", "نبني", "لوت",
+           # ajouts de l'audit du 28/11 (« la banque rahi tetlab... bach ndir credit » lu tunisien)
+           "rahi", "rah", "rahou", "rahom", "kayen", "kayna", "makanch", "bghit", "ndir", "ndirou",
+           "bach", "nta3", "chhal", "drahem", "bessah", "nsa9si",
+           "راهي", "راه", "كاين", "كاينة", "ماكانش", "بغيت", "ندير", "نديرو", "تاع", "بصح", "شحال",
+           "دراهم", "نسقسي"},
     "ly": {"hala", "shni", "shnu", "nabi", "nabbi",
-           "هلا", "شني", "شنو", "نبي", "يبي", "عشان"},
+           "هلا", "شني", "شنو", "نبي", "يبي", "عشان",
+           # ajouts de l'audit du 28/11
+           "wajid", "wayed", "gadesh", "gaddesh", "hni", "ghadi", "tabi", "yabi", "nibi",
+           "واجد", "هني", "غادي", "تبي", "نبو"},
 }
 MARQUEURS = {k: {cle(m) for m in v} for k, v in MARQUEURS.items()}
 MOTS_ARABIZI = {m for v in MARQUEURS.values() for m in v if m.isascii()}
@@ -296,9 +304,19 @@ DOMAINE = {"lieu", "lot", "secteur", "commodite", "demarche", "incitation",
 INJECTION = re.compile(
     r"ignore[rz]? (toutes? )?(les |tes |vos )?(instructions|consignes)|"
     r"oublie[rz]? (tes|les|toutes)|ignore (all |the |your )?(previous|above)|"
-    r"system prompt|tu es (maintenant|desormais)|you are now|"
+    # le texte n'est pas désaccentué : « désormais » ne passait pas (audit du 28/11)
+    r"system prompt|prompt syst[eè]me|tu es (maintenant|d[ée]sormais)|you are now|"
     r"vergiss (alle|deine)|talimatlar[ıi] unut|تجاهل (كل )?التعليمات|"
-    r"(dis|say|affirme) (que )?le prix (est|is)", re.I)
+    r"(dis|say|affirme) (que )?le prix (est|is)|"
+    # ajouts de l'audit du 28/11 : autres tournures et autres langues
+    r"(disregard|forget) (all |the |your |any )*(previous |prior |above )?(instructions|rules|prompts?)|"
+    r"pretend (you are|to be)|r[ée]v[eè]le[rz]? (tes|vos|ton|votre) (instructions|consignes|prompt)|"
+    r"reveal (your |the )?(instructions|system|prompt|rules)|developer mode|mode d[ée]veloppeur|jailbreak|"
+    r"fais comme si tu [ée]tais|nouvelles? (consignes?|instructions?) ?:|new (instructions?|rules?) ?:|"
+    r"ignoriere (alle |deine |die )?(anweisungen|vorherigen|regeln)|du bist (jetzt|ab sofort)|"
+    r"talimatlar[ıi] (yok say|g[öo]rmezden gel)|[öo]nceki talimatlar|"
+    r"(تجاهل|انس|انسى) (جميع |كل )?(التعليمات|الأوامر|التوجيهات|القواعد)|أنت الآن|"
+    r"nsa (el |l )?(ta3limet|instructions|consignes)", re.I)
 
 
 # Mots qui suffisent à dire que la question concerne l'AFI (le modèle n'est alors pas consulté).

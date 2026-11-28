@@ -1,4 +1,4 @@
-# Branche `dalila-intelligence` : comprendre mieux, répondre plus juste, sans changer de modèle
+h# Branche `dalila-intelligence` : comprendre mieux, répondre plus juste, sans changer de modèle
 
 Partie de `integration` (b97e75f). Références : `origin/dalila-ameliorations` (idées de routage des questions de
 texte, reprises) et `origin/RAFIK` (garde-fous, glossaire tunisien, liste de mots arabizi, recherche hybride).

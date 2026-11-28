@@ -25,3 +25,14 @@ def routeur_semantique_coupe(monkeypatch):
     except ImportError:
         return
     monkeypatch.setattr(intentions, "classer", lambda question, vecteur=None: None)
+
+
+@pytest.fixture(autouse=True)
+def base_supposee_joignable(monkeypatch):
+    """L'API vérifie la base avant de répondre ; les tests de l'enchaînement ne dépendent pas
+    d'une base allumée. Le cas « base arrêtée » est testé à part (tests/test_api.py)."""
+    try:
+        from agent import api
+    except ImportError:
+        return
+    monkeypatch.setattr(api, "_base_joignable", lambda: True)

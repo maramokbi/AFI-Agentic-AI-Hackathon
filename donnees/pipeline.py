@@ -115,6 +115,28 @@ ETAPES = {"schema": schema, "import": importer, "remplir": remplir, "documents":
 GROUPES = {"tout": list(ETAPES), "apres-ocr": ["documents", "decoupage", "regles", "traduction", "indexation", "verifier"]}
 
 
+def sources() -> None:
+    """Lit les sources web jamais lues (admin et config.yaml). Hors de « tout » : elle va sur Internet."""
+    from donnees.sources_web import actualiser
+
+    print(f"  {actualiser()}")
+
+
+ETAPES["sources"] = sources
+
+
+def ontologie() -> None:
+    """Régénère ontologie/dalila.ttl (concepts du lexique, zones, commodités) après un changement des données."""
+    from ontologie.generer import generer
+
+    print(f"  ontologie/dalila.ttl : {len(generer())} triplets")
+
+
+ETAPES["ontologie"] = ontologie
+GROUPES["tout"].insert(GROUPES["tout"].index("verifier"), "ontologie")
+GROUPES["apres-ocr"].insert(GROUPES["apres-ocr"].index("verifier"), "ontologie")
+
+
 if __name__ == "__main__":
     demande = sys.argv[1:] or ["tout"]
     for nom in [e for d in demande for e in GROUPES.get(d, [d])]:

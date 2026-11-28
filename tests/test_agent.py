@@ -64,10 +64,20 @@ def test_aucune_conclusion_apres_une_erreur_d_outil(monkeypatch):
     """Vu : « il n'y a pas de zones industrielles à El Krib », après une erreur d'outil."""
     brancher(monkeypatch, outil("details_zone", zone_id="Atlantide"),
              texte("Il n'y a pas de zones industrielles dans cette région."))
-    r = agent.repondre("Parle-moi de la zone Atlantide")
+    r = agent.repondre("Parle-moi d'Atlantide")
     assert "Il n'y a pas" not in r["message"]
     assert "Je n'ai pas trouvé cette information" in r["message"]
     assert "Source : FAQ officielle de l'AFI" in r["message"]            # le contact de l'AFI est donné
+
+
+def test_zone_inconnue_annoncee_sans_le_modele(monkeypatch):
+    """Audit du 28/11 : « la zone Atlantis » recevait 5 zones sans rapport."""
+    monkeypatch.setattr(agent, "_client", lambda: pytest.fail("le modèle ne doit pas être appelé"))
+    r = agent.reponse_par_les_outils("Quels lots sont disponibles dans la zone Atlantide ?")
+    assert r["message"].startswith("Je ne trouve aucune zone « Atlantide » dans les données de l'AFI.")
+    assert "Source : FAQ officielle de l'AFI" in r["message"] and "[[ZONE:" not in r["message"]
+    assert agent.zone_inconnue("Lots dans la zone El Krib") is None
+    assert agent.zone_inconnue("La zone la moins chère à Sfax") is None
 
 
 def test_phrase_coupee_retiree(monkeypatch):
@@ -621,3 +631,56 @@ def test_etages_regle_de_hauteur(monkeypatch):
     monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
     agent.repondre("nejjem nbni 3 etages fi el krib?", concepts=[])
     assert recu == [(931803, ["hauteur_max"])]
+
+
+# --- Audit du 28/11 ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("question", ["Je veux un permis de construire une maison à Tunis",
+                                      "nheb nbni dar f Sousse", "I need a passport"])
+def test_demarche_hors_afi_donne_le_contact(monkeypatch, question):
+    """Besoin BF24 : vu, les pièces d'achat d'un lot données pour un permis de construire."""
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre(question)
+    assert r["outils"] == ["contact_afi"]
+    assert r["message"].startswith("Cette démarche n'est pas un service de l'AFI")
+
+
+@pytest.mark.parametrize("question", ["Je veux construire une usine à Sfax", "Puis-je revendre mon terrain à El Krib ?"])
+def test_demarche_afi_pas_redirigee(question):
+    assert not agent._HORS_SERVICES.search(question)
+
+
+def test_secteur_sans_lieu_donne_le_document_du_secteur(monkeypatch):
+    """« 3andi projet sardine » : 37 s puis « introuvable » ; ou le modèle inventait Sfax."""
+    recu = []
+    monkeypatch.setattr(agent, "_documents", lambda q, code_zone=None: recu.append(q) or [
+        ("rechercher_documents", {"ok": True, "verdict": "pertinent", "passages": [{"texte": "Pêche côtière...",
+                                                                                    "source": "apia"}]})])
+    monkeypatch.setitem(agent.FONCTIONS, "rechercher_zones", lambda **k: recu.append(k) or {
+        "ok": True, "nombre": 1, "zones": [{"code_zone": 1, "zone_libelle_francais": "Port I",
+                                            "gouvernorat": "Gabès", "prixunitaire": 30}]})
+    appels = agent.filets("3andi projet sardine", ["Projet", "Secteur:Peche"], net=True)
+    assert "APIA" in recu[0] and recu[1] == {"commodite": "port"}
+    assert [n for n, _ in appels] == ["organisme_secteur", "rechercher_documents", "rechercher_zones"]
+    assert "gouvernorat" not in recu[1]                            # aucun lieu choisi à la place du visiteur
+    # l'organisme vient de l'ontologie (dal:Peche dal:relevDe dal:APIA)
+    assert agent.gabarit(*appels[0]) == ("Organisme chargé de ce secteur : "
+                                         "APIA (Agence de Promotion des Investissements Agricoles).")
+
+
+def test_service_designe_par_un_concept_lu_dans_l_ontologie():
+    assert agent.service_de("Financement") == "hypothèque"
+    assert agent.service_de("Demarche:Encheres") == "vente aux enchères"
+    assert agent._service_des_concepts(["ServiceAFI:Mainlevee"]) == "mainlevée"
+
+
+def test_l_outil_ne_suggere_plus_de_gouvernorat():
+    """Le modèle reprenait « ex. Sfax » de la description de l'outil (projet de pêche → Sfax)."""
+    assert "ex. Sfax" not in str(agent.OUTILS)
+
+
+def test_aucun_caractere_de_controle_dans_les_motifs():
+    """Des « \b » écrits comme retour arrière (0x08) empêchaient « peux », « vs »... de correspondre."""
+    source = (agent.RACINE / "agent" / "agent.py").read_text(encoding="utf-8")
+    assert chr(8) not in source
+    assert agent._COMPARAISON_MOTS.search("El Krib vs Thyna")

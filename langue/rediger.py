@@ -6,9 +6,10 @@
 1. avant la traduction, chaque balise [[...]] et chaque nombre devient un repère (⟦B1⟧, ⟦N1⟧) ;
 2. Qwen traduit le texte, sans voir ni les balises ni les nombres ;
 3. les balises et les nombres sont remis à leur place ;
-4. si la question était en arabizi, la réponse est en arabizi seulement quand un modèle
-   de dialecte est réglé dans config.yaml (redaction.modele_dialecte), car qwen2.5:7b
-   n'écrit pas un tunisien lisible ; sinon elle est en lettres arabes. Voir langue_de_redaction().
+4. si la question était en arabizi tunisien, la réponse prend les phrases types arabizi
+   de langue/phrases_tn.csv ; le modèle n'écrit l'arabizi que si un modèle de dialecte est
+   réglé dans config.yaml (redaction.modele_dialecte), car qwen2.5:7b n'écrit pas un
+   tunisien lisible. Sans phrase type, la réponse est en lettres arabes. Voir langue_de_redaction().
 
 Tunisien sans modèle de dialecte : les phrases fixes de Dalila sont remplacées par leur
 version de langue/phrases_tn.csv (lettres arabes ou arabizi), sans appel à un modèle.
@@ -372,7 +373,10 @@ def phrases_types(masque: str, ecriture: str) -> tuple[str, int]:
     # Quand les phrases types portent la réponse, une phrase libre en français au-dessus fait
     # double emploi (vu : « Désolé, il n'y a pas de lots... » avant la version tunisienne).
     # Elle ne contient ni nombre ni balise, donc aucune information n'est perdue.
-    if remplacees:
+    # Sauf quand la réponse cite un document : ses lignes sont l'information elle-même
+    # (audit du 28/11 : le passage de l'APIA disparaissait, seule sa « Source » restait).
+    cite_un_document = any(l.strip().startswith("Source :") for l in lignes)
+    if remplacees and not cite_un_document:
         lignes = [l for i, l in enumerate(lignes) if i not in libres]
     texte = re.sub(r"\n{3,}", "\n\n", "\n".join(lignes)).strip("\n")
     return texte, remplacees
@@ -384,12 +388,39 @@ def _mots(texte: str) -> int:
     return sum(1 for c in sans if c.isalpha())
 
 
+def tunisien_arabizi(message_fr: str) -> str | None:
+    """Réponse en arabizi à partir des phrases types ; None si aucune phrase type ne s'applique.
+
+    Les lignes sans phrase type (texte de fiche, nom de zone, prix) restent en français,
+    comme on le fait en écrivant en arabizi. Les nombres et les balises sont protégés par les repères.
+    """
+    masque, reperes = proteger(message_fr)
+    texte, remplacees = phrases_types(masque, "arabizi")
+    if not remplacees:
+        # Liste de zones ou de lots seule (« - [[ZONE:...]] (Sfax) : 35 DT/m² ») : des noms et des
+        # nombres, lisibles tels quels en arabizi (vu : envoyée en lettres arabes).
+        lignes = [l.strip() for l in masque.split("\n") if l.strip()]
+        if lignes and all(l.startswith(("-", "...", "⟦B")) for l in lignes):
+            return message_fr
+        return None
+    if sorted(_REPERE.findall(texte)) != sorted(reperes):
+        return None
+    return restaurer(texte, reperes)
+
+
 def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
     """Rédige la réponse dans la langue du visiteur, sans toucher aux chiffres ni aux balises."""
     if not (message_fr or "").strip():
         return message_fr
 
-    # Dialecte sans modèle de dialecte : réponse en lettres arabes, même à une question en arabizi.
+    # Question en arabizi tunisien, sans modèle de dialecte : phrases types en arabizi
+    # (colonne tn_arabizi de phrases_tn.csv), sans appel au modèle (besoin BF3).
+    if lang == "tn" and ecriture == "arabizi" and not modele_dialecte():
+        en_arabizi = tunisien_arabizi(message_fr)
+        if en_arabizi is not None:
+            return en_arabizi
+
+    # Autre dialecte sans modèle de dialecte, ou réponse sans phrase type : lettres arabes.
     if lang in DIALECTES and not modele_dialecte():
         ecriture = "arabe"
 

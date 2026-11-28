@@ -26,3 +26,12 @@ def test_bulles_dans_le_sens_de_la_langue():
     """Vu : une réponse en arabe s'affichait de gauche à droite (« (3 » au lieu de « 3) »)."""
     site = (RACINE / "produit/site_local/site/index.html").read_text(encoding="utf-8")
     assert "div.dir = 'auto';" in site
+
+
+def test_voix_et_dictee_dans_la_langue_du_visiteur():
+    """Audit du 28/11 : la voix et la dictée ne connaissaient que fr, en et ar."""
+    site = (RACINE / "produit/site_local/site/index.html").read_text(encoding="utf-8")
+    assert "tn: 'ar-TN', dz: 'ar-DZ', ly: 'ar-LY', de: 'de-DE', tr: 'tr-TR'" in site
+    assert "if (d.lang) window.dalilaLangueReponse = d.lang;" in site
+    serveur = (RACINE / "produit/site_local/serveur.py").read_text(encoding="utf-8")
+    assert '"lang": reponse.lang' in serveur and "Erreur locale" not in serveur

@@ -63,11 +63,17 @@ signalements:                   # questions que Dalila n'a pas su traiter → ad
 
 langues: [tn, fr, en, ar, dz, ly, de, tr]
 
+# Sources web lues par URL (python -m donnees.sources_web), en plus de celles de l'admin.
+# Chaque page est lue, découpée et indexée : Dalila peut la citer. Exemple :
+#   - {source: apii, url: "https://www.tunisieindustrie.nat.tn/fr/FAQ.asp"}
+sources_web: []
+
 redaction:
   # Modèle Ollama qui écrit les réponses en dialecte (tn, dz, ly), en lettres arabes ou en
   # arabizi selon la question. Candidats du cahier des charges : ESPRIT-Derja-Qwen3-8B-v2,
-  # Labess-7b-chat. Vide = aucun : arabe standard si la question est en lettres arabes,
-  # français si elle est en arabizi (le tunisien de qwen2.5:7b est illisible).
+  # Labess-7b-chat. Vide = aucun : phrases types tunisiennes (langue/phrases_tn.csv) en lettres
+  # arabes ou en arabizi selon la question, arabe standard pour le reste (le tunisien de
+  # qwen2.5:7b est illisible).
   # Avec un modèle de dialecte, garder les deux en mémoire si la RAM le permet
   # (OLLAMA_MAX_LOADED_MODELS=2), sinon chaque réponse en dialecte recharge un modèle.
   # Le français ne passe jamais par un modèle.

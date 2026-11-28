@@ -135,8 +135,9 @@ def test_les_gabarits_de_l_agent_ont_leur_phrase_tunisienne():
             resultat = r.rediger(message, "tn", ecriture)
             for mot_francais in ("Aucun", "disponible", "plus grand", "Prix", "Surface", "trouvé", "autre(s)"):
                 assert mot_francais not in resultat, (mot_francais, resultat)
-            # mêmes balises ; seuls les libellés des boutons sont traduits (en arabe)
-            assert sorted(r._BALISE.findall(resultat)) == sorted(r._BALISE.findall(r.traduire_choix(message, "ar")))
+            # mêmes balises ; libellés des boutons traduits en arabe, gardés en français en arabizi
+            attendu = message if ecriture == "arabizi" else r.traduire_choix(message, "ar")
+            assert sorted(r._BALISE.findall(resultat)) == sorted(r._BALISE.findall(attendu))
 
 
 def test_reponse_de_demo_en_tunisien():
@@ -147,16 +148,21 @@ def test_reponse_de_demo_en_tunisien():
     assert "2909 m²" in arabe and "15" in arabe and "[[ZONE:931011:MENZEL CHEKIR]]" in arabe
     assert arabe.startswith("ما لقيتش حتى منطقة") and "أكبر قطعة" in arabe
     assert r.identiques(r.traduire_choix(message, "ar"), arabe)
-    # Choix du 28/11 : une question en arabizi reçoit la même réponse, en lettres arabes.
-    assert r.rediger(message, "tn", "arabizi") == arabe
+    # Audit du 28/11 (BF3) : une question en arabizi reçoit les phrases types en arabizi.
+    assert r.rediger(message, "tn", "arabizi") == (
+        "ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n"
+        "akber 9at3a mawjouda fiha 2909 m², fi mant9et [[ZONE:931011:MENZEL CHEKIR]].\n"
+        "famma 15 9at3at okhrin, lazem tet2aked men tawaforhom m3a l'AFI.\n[[CHOIX:Contacter l'AFI]]")
 
 
 def test_phrase_libre_en_francais_retiree_quand_le_tunisien_suffit():
     """Vu avec le vrai Qwen : sa phrase libre restait en français au-dessus du tunisien."""
     message = ("Désolé, il n'y a pas de lots disponibles à Sfax pour le moment.\n\n"
                "Aucune zone ne correspond à ces critères.\n[[CHOIX:Contacter l'AFI]]")
-    assert r.rediger(message, "tn", "arabizi") == (
+    assert r.rediger(message, "tn", "arabe") == (
         "ما لقيتش حتى منطقة تتماشى مع الشروط هاذي.\n[[CHOIX:الاتصال بالوكالة العقارية الصناعية]]")
+    assert r.rediger(message, "tn", "arabizi") == (
+        "ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n[[CHOIX:Contacter l'AFI]]")
 
 
 def test_fiche_sans_phrase_type_reste_entiere(monkeypatch):
@@ -170,9 +176,14 @@ def test_fiche_sans_phrase_type_reste_entiere(monkeypatch):
 def test_introduction_libre_d_une_liste():
     message = ("Voici les zones disponibles à Sfax :\n- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²\n"
                "- [[ZONE:931006:THYNA]] (Sfax) : prix non renseigné\n[[CHOIX:Voir les lots]]")
-    resultat = r.rediger(message, "tn", "arabizi")
+    resultat = r.rediger(message, "tn", "arabe")
     assert resultat.startswith("هاذم النتائج اللي لقيتهم :\n- [[ZONE:931009:EL MAHRES]] (صفاقس) : 35 DT/m²")
     assert "(صفاقس) : السوم موش محدد" in resultat and "Sfax" not in resultat
+    # en arabizi : intro et « prix non renseigné » en arabizi, la ligne de prix reste telle quelle
+    arabizi = r.rediger(message, "tn", "arabizi")
+    assert "- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²" in arabizi
+    assert "Voici" not in arabizi and "non renseigné" not in arabizi
+    assert not any("؀" <= c <= "ۿ" for c in arabizi)
 
 
 @pytest.mark.parametrize("lang, ecriture", [("en", "latin"), ("ar", "arabe"), ("dz", "arabe"),
@@ -312,3 +323,19 @@ def test_categories_de_services_en_francais():
                                       "prixunitaire": 30, "zone_sup_total": 1000}, "commodites": [],
                              "services_proches": [{"categorie": "bank", "nom": "STB", "distance_km": 1.2}]})
     assert "- Banque : STB (1.2 km)" in texte
+
+
+def test_liste_de_zones_seule_reste_lisible_en_arabizi(monkeypatch):
+    """Audit du 28/11 : « N7eb terrain fi Sfax » recevait la liste avec « (صفاقس) »."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: pytest.fail("le modèle ne doit pas être appelé"))
+    liste = "- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²\n- [[ZONE:931006:THYNA]] (Sfax) : 100 DT/m²"
+    assert r.rediger(liste, "tn", "arabizi") == liste
+
+
+def test_le_passage_cite_n_est_jamais_retire(monkeypatch):
+    """Audit du 28/11 : le texte de l'APIA disparaissait, seule la ligne « Source » restait."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: None)
+    message = ("Pêche côtière ;\nAquaculture.\nSource : https://www.apia.com.tn/x\n\n"
+               "Zones industrielles proches d'un port :\n- [[ZONE:931006:THYNA]] (Sfax) : 100 DT/m²")
+    for ecriture in ("arabizi", "arabe"):
+        assert "Aquaculture." in r.rediger(message, "tn", ecriture)

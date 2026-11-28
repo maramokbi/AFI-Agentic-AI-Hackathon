@@ -8,6 +8,7 @@ pyyaml==6.0.4
 pandas==3.1.1
 pytest==9.2.0
 ollama==0.6.3
+rdflib==7.6.0                 # ontologie OWL/RDF et SPARQL (ontologie/)
 psycopg[binary]>=3.2
 pgvector>=0.3
 # Recherche dans les documents (rechercher_documents, bge-m3). Sans lui, l'agent la désactive :

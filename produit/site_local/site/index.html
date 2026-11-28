@@ -354,7 +354,8 @@ window.AfiEcoute = (function () {
         en: { lire: 'Listen to the answer', stop: 'Stop reading' },
         ar: { lire: 'الاستماع إلى الإجابة', stop: 'إيقاف القراءة' },
     };
-    const VOIX = { fr: 'fr-FR', en: 'en-US', ar: 'ar-SA' };
+    // Langues de Dalila ; un dialecte écrit en lettres arabes est lu par la voix arabe (langueDe)
+    const VOIX = { fr: 'fr-FR', en: 'en-US', ar: 'ar-SA', de: 'de-DE', tr: 'tr-TR' };
     let enCours = null;   // bouton de la réponse en cours de lecture
 
     function texteALire(texte) {
@@ -369,7 +370,10 @@ window.AfiEcoute = (function () {
             .trim();
     }
     function langueDe(texte, langue) {
-        return /[\u0600-\u06FF]/.test(texte) ? 'ar' : (VOIX[langue] ? langue : 'fr');
+        if (/[\u0600-\u06FF]/.test(texte)) return 'ar';
+        // langue de la derni\u00E8re r\u00E9ponse de Dalila (de, tr...) avant celle de la page
+        if (VOIX[window.dalilaLangueReponse]) return window.dalilaLangueReponse;
+        return VOIX[langue] ? langue : 'fr';
     }
     function etat(btn, lecture) {
         const T = TXT[btn.dataset.langue] || TXT.fr;
@@ -7121,6 +7125,9 @@ function updateTTSUI() {
     lucide.createIcons();
 }
 const TTS_LANG_MAP = { fr: 'fr-FR', en: 'en-US', ar: 'ar-SA' };
+// Dictée : langue de la dernière réponse de Dalila (celle du visiteur), sinon celle de la page.
+// Audit du 28/11 : la dictée ne connaissait que fr, en et ar.
+const DICTEE_LANG_MAP = { fr: 'fr-FR', en: 'en-US', ar: 'ar-TN', tn: 'ar-TN', dz: 'ar-DZ', ly: 'ar-LY', de: 'de-DE', tr: 'tr-TR' };
 function speakText(text) {
     if (!getTTS() || !window.speechSynthesis) return;
     window.AfiEcoute.lire(text, lang);   // même lecteur que l'icône « Écouter » de chaque réponse
@@ -7161,7 +7168,7 @@ function initSpeechToText() {
 
     micBtn.addEventListener('click', () => {
         if (micBtn.classList.contains('recording')) { chatbotRecognition.stop(); return; }
-        chatbotRecognition.lang = TTS_LANG_MAP[lang] || 'fr-FR';
+        chatbotRecognition.lang = DICTEE_LANG_MAP[window.dalilaLangueReponse] || DICTEE_LANG_MAP[lang] || 'fr-FR';
         try { chatbotRecognition.start(); } catch (e) {}
     });
 }
@@ -7294,7 +7301,10 @@ function callChatbot(message, history, callback, intent) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
         body: JSON.stringify({ message, history, lang, provider: CHATBOT_PROVIDER, intent, contexte: contexteChatbot() })
-    }).then(r => r.json()).then(d => { if (d.success) callback(d.message, null, d.log_id, d.action); else callback(null, d.message || true); })
+    }).then(r => r.json()).then(d => {
+        if (d.lang) window.dalilaLangueReponse = d.lang;   // voix et dictée dans la langue du visiteur
+        if (d.success) callback(d.message, null, d.log_id, d.action); else callback(null, d.message || true);
+    })
       .catch(() => callback(null, true));
 }
 /* Contexte de navigation transmis à Dalila (voir ChatbotController::contexteVisiteur) : zone / lot

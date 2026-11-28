@@ -1,0 +1,2847 @@
+@prefix dal: <https://dalila.afi.tn/ontologie#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://dalila.afi.tn/ontologie> a owl:Ontology ;
+    rdfs:label "Ontologie de Dalila, l'assistante de l'AFI"@fr ;
+    rdfs:comment "Générée par ontologie/generer.py depuis le lexique et la base."@fr .
+
+dal:AchatLot a dal:ServiceAFI ;
+    skos:prefLabel "شراء قطعة"@ar,
+        "Ein Grundstück kaufen"@de,
+        "Buy a lot"@en,
+        "Acheter un lot"@fr,
+        "Arsa satın almak"@tr ;
+    dal:designePar "Demarche:Acquisition" ;
+    dal:fiche 13 ;
+    dal:ficheLiee 12,
+        14,
+        15,
+        16,
+        17 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "documents pour acheter un lot"@fr .
+
+dal:Acquisition a owl:Class ;
+    rdfs:subClassOf dal:Demarche ;
+    skos:altLabel "شراء"@ar,
+        "ichtira"@ar-Latn-TN,
+        "nechri"@ar-Latn-TN,
+        "نشري"@ar-TN,
+        "Kauf"@de,
+        "buy"@en,
+        "purchase"@en,
+        "acheter"@fr,
+        "acquisition"@fr,
+        "satın alma"@tr ;
+    dal:conceptP1 "Demarche:Acquisition" .
+
+dal:ActePrecision a dal:ServiceAFI ;
+    skos:prefLabel "عقد تدقيق"@ar,
+        "Präzisierungsurkunde"@de,
+        "Deed of specification"@en,
+        "Acte de précision"@fr,
+        "Tespit senedi"@tr ;
+    dal:fiche 20 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "acte de précision"@fr .
+
+dal:Agroalimentaire a dal:Secteur ;
+    skos:altLabel "صناعات غذائية"@ar,
+        "Lebensmittelindustrie"@de,
+        "food processing"@en,
+        "agroalimentaire"@fr,
+        "conserverie"@fr,
+        "gıda sanayi"@tr ;
+    skos:prefLabel "Industries agroalimentaires"@fr ;
+    dal:conceptP1 "Secteur:Agroalimentaire" ;
+    dal:questionDocuments "Quels sont les chiffres clés et les opportunités du secteur agroalimentaire en Tunisie ?"@fr ;
+    dal:relevDe dal:APIA,
+        dal:APII ;
+    dal:source "https://www.apia.com.tn/activites-couvertes-par-le-code.html"^^xsd:anyURI .
+
+dal:AutorisationVente a dal:ServiceAFI ;
+    skos:prefLabel "ترخيص في البيع"@ar,
+        "Verkaufsgenehmigung"@de,
+        "Sale authorisation"@en,
+        "Autorisation de vente"@fr,
+        "Satış izni"@tr ;
+    dal:fiche 21 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "autorisation de vente"@fr .
+
+dal:CopieConforme a dal:ServiceAFI ;
+    skos:altLabel "مطابقة"@ar,
+        "نسخة"@ar ;
+    skos:prefLabel "نسخة مطابقة للأصل"@ar,
+        "Beglaubigte Abschrift"@de,
+        "Certified copy"@en,
+        "Copie conforme"@fr,
+        "Onaylı suret"@tr ;
+    dal:conceptP1 "ServiceAFI:CopieConforme" ;
+    dal:designePar "ServiceAFI:CopieConforme" ;
+    dal:fiche 22 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "copie conforme"@fr .
+
+dal:Documents a owl:Class ;
+    rdfs:subClassOf dal:Demarche ;
+    skos:altLabel "الوثائق"@ar,
+        "وثائق"@ar,
+        "وثيقة"@ar,
+        "الأوراق"@ar-DZ,
+        "ورقة"@ar-DZ,
+        "أوراق"@ar-LY,
+        "wara9a"@ar-Latn-TN,
+        "wtha2e9"@ar-Latn-TN,
+        "Dokument"@de,
+        "Unterlagen"@de,
+        "document"@en,
+        "documents"@en,
+        "documents"@fr,
+        "belge"@tr,
+        "belgeler"@tr ;
+    dal:conceptP1 "Demarche:Documents" .
+
+dal:Encheres a dal:ServiceAFI ;
+    skos:prefLabel "البيع بالمزاد العلني"@ar,
+        "Versteigerung"@de,
+        "Auction sale"@en,
+        "Vente aux enchères"@fr,
+        "Açık artırma ile satış"@tr ;
+    dal:designePar "Demarche:Encheres" ;
+    dal:fiche 24 ;
+    dal:ficheLiee 25 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "vente aux enchères"@fr .
+
+dal:EncheresDemarche a owl:Class ;
+    rdfs:subClassOf dal:Demarche ;
+    skos:altLabel "مزاد"@ar,
+        "Auktion"@de,
+        "auction"@en,
+        "enchères"@fr,
+        "açık artırma"@tr ;
+    dal:conceptP1 "Demarche:Encheres" .
+
+dal:FIPA a dal:Organisme ;
+    skos:altLabel "FIPA"@fr ;
+    skos:notation "FIPA" ;
+    skos:prefLabel "Foreign Investment Promotion Agency"@fr ;
+    dal:conceptP1 "Organisme:FIPA" .
+
+dal:Financement a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "البنك"@ar,
+        "بنك"@ar,
+        "قرض"@ar,
+        "9ard"@ar-Latn-TN,
+        "banka"@ar-Latn-TN,
+        "كريدي"@ar-TN,
+        "Bank"@de,
+        "Kredit"@de,
+        "bank"@en,
+        "loan"@en,
+        "banque"@fr,
+        "prêt"@fr,
+        "banka"@tr,
+        "kredi"@tr ;
+    skos:prefLabel "Financement"@fr ;
+    dal:conceptP1 "Financement" .
+
+dal:Gouvernorat_Gafsa a dal:Gouvernorat ;
+    skos:prefLabel "قفصة"@ar,
+        "Gafsa"@fr .
+
+dal:Hypotheque a dal:ServiceAFI ;
+    skos:altLabel "رهن"@ar,
+        "Hypothek"@de,
+        "mortgage"@en,
+        "hypothèque"@fr,
+        "ipotek"@tr ;
+    skos:prefLabel "شهادة في ترسيم الرهن"@ar,
+        "Bescheinigung über die Eintragung einer Hypothek"@de,
+        "Mortgage registration certificate"@en,
+        "Attestation d'insertion d'hypothèque"@fr,
+        "İpotek tescil belgesi"@tr ;
+    dal:conceptP1 "ServiceAFI:InsertionHypotheque" ;
+    dal:designePar "Financement",
+        "ServiceAFI:InsertionHypotheque" ;
+    dal:fiche 19 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "hypothèque"@fr .
+
+dal:INS a dal:Organisme ;
+    skos:altLabel "INS"@fr ;
+    skos:notation "INS" ;
+    skos:prefLabel "Institut National de la Statistique"@fr ;
+    dal:conceptP1 "Organisme:INS" .
+
+dal:Incitation a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "إعفاء"@ar,
+        "الحوافز"@ar,
+        "المنح"@ar,
+        "امتيازات"@ar,
+        "حوافز"@ar,
+        "منح"@ar,
+        "منحة"@ar,
+        "da3m"@ar-Latn-TN,
+        "الدعم"@ar-TN,
+        "دعم"@ar-TN,
+        "Förderung"@de,
+        "Steuerbefreiung"@de,
+        "incentives"@en,
+        "tax exemption"@en,
+        "exonération"@fr,
+        "incitations"@fr,
+        "subvention"@fr,
+        "teşvik"@tr,
+        "vergi muafiyeti"@tr ;
+    skos:prefLabel "Incitation"@fr ;
+    dal:conceptP1 "Incitation" .
+
+dal:Lieu a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "محافظة"@ar,
+        "منطقة صناعية"@ar,
+        "mante9a sina3iya"@ar-Latn-TN,
+        "wilaya"@ar-Latn-TN,
+        "ولاية"@ar-TN,
+        "Industriegebiet"@de,
+        "governorate"@en,
+        "industrial zone"@en,
+        "gouvernorat"@fr,
+        "zone"@fr,
+        "zone industrielle"@fr,
+        "sanayi bölgesi"@tr ;
+    skos:prefLabel "Lieu"@fr ;
+    dal:conceptP1 "Lieu" .
+
+dal:Lot a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "أرض"@ar,
+        "قطعة أرض"@ar,
+        "بلاصة"@ar-DZ,
+        "لوت"@ar-DZ,
+        "قطعة"@ar-LY,
+        "blasa"@ar-Latn-DZ,
+        "9at3a"@ar-Latn-TN,
+        "9ta3a"@ar-Latn-TN,
+        "ardh"@ar-Latn-TN,
+        "gta3a"@ar-Latn-TN,
+        "أرض"@ar-TN,
+        "قطعة"@ar-TN,
+        "Grundstück"@de,
+        "land"@en,
+        "plot"@en,
+        "lot"@fr,
+        "terrain"@fr,
+        "arsa"@tr ;
+    skos:prefLabel "Lot industriel"@fr ;
+    dal:conceptP1 "Lot" .
+
+dal:Mainlevee a dal:ServiceAFI ;
+    skos:altLabel "رفع"@ar,
+        "رفع اليد"@ar,
+        "release of lien"@en,
+        "mainlevée"@fr ;
+    skos:prefLabel "شهادة في رفع اليد"@ar,
+        "Bescheinigung über die Löschung der Hypothek"@de,
+        "Release of mortgage certificate"@en,
+        "Attestation de mainlevée"@fr,
+        "İpotek fek belgesi"@tr ;
+    dal:conceptP1 "ServiceAFI:Mainlevee" ;
+    dal:designePar "ServiceAFI:Mainlevee" ;
+    dal:fiche 23 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "mainlevée"@fr .
+
+dal:Peche a dal:Secteur ;
+    skos:altLabel "صيد بحري"@ar,
+        "سردين"@ar-TN,
+        "Fischerei"@de,
+        "fishing"@en,
+        "pêche"@fr,
+        "sardine"@fr,
+        "balıkçılık"@tr ;
+    skos:prefLabel "Pêche et aquaculture"@fr ;
+    dal:commoditeUtile dal:Port ;
+    dal:conceptP1 "Secteur:Peche" ;
+    dal:questionDocuments "Quelles activités de pêche, d'aquaculture et de conserves des produits de la pêche couvre le code de l'APIA ?"@fr ;
+    dal:relevDe dal:APIA ;
+    dal:source "https://www.apia.com.tn/activites-couvertes-par-le-code.html"^^xsd:anyURI .
+
+dal:Prix a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "ثمن"@ar,
+        "سعر"@ar,
+        "soum"@ar-Latn-TN,
+        "thamen"@ar-Latn-TN,
+        "سوم"@ar-TN,
+        "Preis"@de,
+        "price"@en,
+        "prix"@fr,
+        "fiyat"@tr ;
+    skos:prefLabel "Prix"@fr ;
+    dal:conceptP1 "Prix" .
+
+dal:Procedure a owl:Class ;
+    rdfs:subClassOf dal:Demarche ;
+    skos:altLabel "إجراءات"@ar,
+        "ijraat"@ar-Latn-TN,
+        "Verfahren"@de,
+        "procedure"@en,
+        "procédure"@fr,
+        "prosedür"@tr ;
+    dal:conceptP1 "Demarche:Procedure" .
+
+dal:Projet a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "مشروع"@ar,
+        "مصنع"@ar,
+        "masna3"@ar-Latn-TN,
+        "mchrou3"@ar-Latn-TN,
+        "Projekt"@de,
+        "project"@en,
+        "projet"@fr,
+        "usine"@fr,
+        "proje"@tr ;
+    skos:prefLabel "Projet"@fr ;
+    dal:conceptP1 "Projet" .
+
+dal:SituationFonciere a dal:ServiceAFI ;
+    skos:prefLabel "شهادة في الوضعية العقارية"@ar,
+        "Bescheinigung über die Grundstückslage"@de,
+        "Land status certificate"@en,
+        "Attestation de situation foncière"@fr,
+        "Arazi durum belgesi"@tr ;
+    dal:fiche 18 ;
+    dal:fourniPar dal:AFI ;
+    dal:motCle "situation foncière"@fr .
+
+dal:Surface a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:altLabel "مساحة"@ar,
+        "masaha"@ar-Latn-TN,
+        "مساحة"@ar-TN,
+        "Fläche"@de,
+        "area"@en,
+        "superficie"@fr,
+        "surface"@fr,
+        "yüzölçümü"@tr ;
+    skos:prefLabel "Surface"@fr ;
+    dal:conceptP1 "Surface" .
+
+dal:TIA a dal:Organisme ;
+    skos:altLabel "TIA"@fr ;
+    skos:notation "TIA" ;
+    skos:prefLabel "Tunisia Investment Authority"@fr ;
+    dal:conceptP1 "Organisme:TIA" .
+
+dal:Textile a dal:Secteur ;
+    skos:altLabel "نسيج"@ar,
+        "Textil"@de,
+        "textile"@en,
+        "textile"@fr,
+        "tekstil"@tr ;
+    skos:prefLabel "Textile et habillement"@fr ;
+    dal:conceptP1 "Secteur:Textile" ;
+    dal:questionDocuments "Quels sont les chiffres clés et les opportunités du secteur textile et habillement en Tunisie ?"@fr ;
+    dal:relevDe dal:APII ;
+    dal:source "https://www.tunisieindustrie.nat.tn/fr/"^^xsd:anyURI .
+
+dal:Zone_88888 a dal:Zone ;
+    skos:prefLabel "قابس"@ar,
+        "Gabes I & II & III"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "GP1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 25.0 ;
+            dal:lieu "Gabes Matmata" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ] ;
+    dal:codeZone 88888 ;
+    dal:dansGouvernorat dal:Gouvernorat_Gabès ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 159 ;
+    dal:superficieM2 5361466.0 .
+
+dal:Zone_9302051 a dal:Zone ;
+    skos:prefLabel "بئر القصعة 2"@ar,
+        "BIR EL KASSAA 2"@fr ;
+    dal:codeZone 9302051 ;
+    dal:dansGouvernorat dal:Gouvernorat_BenArous ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 2022.000 ;
+    dal:superficieM2 0.0 .
+
+dal:Zone_930211 a dal:Zone ;
+    skos:prefLabel "وسلاتية"@ar,
+        "Oueslatia"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 123.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 103.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 125.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "GP3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 115.0 ;
+            dal:lieu "Sousse  Ezzouhor(Marchandise)" ] ;
+    dal:codeZone 930211 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kairouan ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 17 ;
+    dal:prixM2 45.000 ;
+    dal:superficieM2 141675.0 .
+
+dal:Zone_930301 a dal:Zone ;
+    skos:prefLabel "أريانة المطار"@ar,
+        "ARIANA AEROPORT"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 7.0 ;
+            dal:lieu "Tunis" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "GP8" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 17.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ] ;
+    dal:codeZone 930301 ;
+    dal:dansGouvernorat dal:Gouvernorat_Ariana ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 913532.0 .
+
+dal:Zone_930302 a dal:Zone ;
+    skos:prefLabel "قلعة الاندلس"@ar,
+        "KALAAT EL ANDALOUS"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "GP8" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 39.0 ;
+            dal:lieu "Tunis" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 42.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 12.0 ;
+            dal:lieu "A1" ] ;
+    dal:codeZone 930302 ;
+    dal:dansGouvernorat dal:Gouvernorat_Ariana ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 50.000 ;
+    dal:superficieM2 95000.0 .
+
+dal:Zone_930303 a dal:Zone ;
+    skos:prefLabel "شطرانة"@ar,
+        "CHOUTRANA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 19.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "GP8" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 13.0 ;
+            dal:lieu "Tunis" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 9.0 ;
+            dal:lieu "Tunis Carthage" ] ;
+    dal:codeZone 930303 ;
+    dal:dansGouvernorat dal:Gouvernorat_Ariana ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 585000.0 .
+
+dal:Zone_930403 a dal:Zone ;
+    skos:prefLabel "العقبة"@ar,
+        "EL AGBA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 16.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 15.0 ;
+            dal:lieu "A1, A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 25.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "Manouba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ] ;
+    dal:codeZone 930403 ;
+    dal:dansGouvernorat dal:Gouvernorat_Tunis ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 1107796.0 .
+
+dal:Zone_930508 a dal:Zone ;
+    skos:prefLabel "سيدي عاشور برج العامري"@ar,
+        "Sidi Achour Borj El Amri"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 24.0 ;
+            dal:lieu "Manouba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 43.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 8.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ] ;
+    dal:codeZone 930508 ;
+    dal:dansGouvernorat dal:Gouvernorat_Manouba ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 37 ;
+    dal:prixM2 120.000 ;
+    dal:superficieM2 187100.0 .
+
+dal:Zone_930601 a dal:Zone ;
+    skos:prefLabel "سوسة 1"@ar,
+        "SOUSSE I"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 16.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 12.0 ;
+            dal:lieu "Monastir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 10.0 ;
+            dal:lieu "Sousse  Ezzouhor(Marchandise) _ Métro Sahel (Transport Public)" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "Sousse" ] ;
+    dal:codeZone 930601 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sousse ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:superficieM2 490000.0 .
+
+dal:Zone_930602 a dal:Zone ;
+    skos:prefLabel "سوسة 2"@ar,
+        "SOUSSE II"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 16.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 10.0 ;
+            dal:lieu "Sousse  Ezzouhor(Marchandise) _ Métro Sahel (Transport Public)" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 12.0 ;
+            dal:lieu "Monastir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "Sousse" ] ;
+    dal:codeZone 930602 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sousse ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:superficieM2 540072.0 .
+
+dal:Zone_930607 a dal:Zone ;
+    skos:prefLabel "النفيضة 2"@ar,
+        "ENNFIDHA II"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 40.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP 1" ] ;
+    dal:codeZone 930607 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sousse ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 2 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 375000.0 .
+
+dal:Zone_930704 a dal:Zone ;
+    skos:prefLabel "جمال"@ar,
+        "JAMMEL"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "Jammal" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "Monastir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 28.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ] ;
+    dal:codeZone 930704 ;
+    dal:dansGouvernorat dal:Gouvernorat_Monastir ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 70.000 ;
+    dal:superficieM2 100000.0 .
+
+dal:Zone_930900 a dal:Zone ;
+    skos:prefLabel "سجنان"@ar,
+        "sejnane"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "GP7" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "Sejnene" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "Bizerte" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 113.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 80.0 ;
+            dal:lieu "A4" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ] ;
+    dal:codeZone 930900 ;
+    dal:dansGouvernorat dal:Gouvernorat_Bizerte ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 57 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 312254.0 .
+
+dal:Zone_930902 a dal:Zone ;
+    skos:prefLabel "غزالة"@ar,
+        "GHEZALA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 23.0 ;
+            dal:lieu "A4" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 64.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "GP11" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 23.0 ;
+            dal:lieu "Bizerte" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "Menzel Bourguiba" ] ;
+    dal:codeZone 930902 ;
+    dal:dansGouvernorat dal:Gouvernorat_Bizerte ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 100000.0 .
+
+dal:Zone_930915 a dal:Zone ;
+    skos:prefLabel "المهدية طريق بومرداس"@ar,
+        "MAHDIA Rte BOUMERDES"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 6.0 ;
+            dal:lieu "Mahdia" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 55.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 42.0 ;
+            dal:lieu "Monastir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "A1" ] ;
+    dal:codeZone 930915 ;
+    dal:dansGouvernorat dal:Gouvernorat_Mahdia ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 3 ;
+    dal:prixM2 35.000 ;
+    dal:superficieM2 176846.0 .
+
+dal:Zone_930918 a dal:Zone ;
+    skos:prefLabel "أوتيك"@ar,
+        "Utique"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "Bizerte" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP8" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "Bizerte" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "A4" ] ;
+    dal:codeZone 930918 ;
+    dal:dansGouvernorat dal:Gouvernorat_Bizerte ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 70.000 ;
+    dal:superficieM2 511863.0 .
+
+dal:Zone_930920 a dal:Zone ;
+    skos:prefLabel "بوفيشة 2"@ar,
+        "Bouficha 2"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 62.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 28.0 ;
+            dal:lieu "Ennfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "Bouficha" ] ;
+    dal:codeZone 930920 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sousse ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 2 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 0.0 .
+
+dal:Zone_931005 a dal:Zone ;
+    skos:prefLabel "الحنشة"@ar,
+        "EL HANCHA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "Hencha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "RN 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 44.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 48.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "A1" ] ;
+    dal:codeZone 931005 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sfax ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 38.000 ;
+    dal:superficieM2 121197.0 .
+
+dal:Zone_931006 a dal:Zone ;
+    skos:prefLabel "طينة"@ar,
+        "THYNA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie en partie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 22.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 8.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "RN 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 14.0 ;
+            dal:lieu "Sfax" ] ;
+    dal:codeZone 931006 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sfax ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 423147.0 .
+
+dal:Zone_931009 a dal:Zone ;
+    skos:prefLabel "المحرس"@ar,
+        "EL MAHRES"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 40.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 9.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 32.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "Mahres" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "RN 1" ] ;
+    dal:codeZone 931009 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sfax ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 35.000 ;
+    dal:superficieM2 213568.0 .
+
+dal:Zone_931011 a dal:Zone ;
+    skos:prefLabel "منزل شاكر"@ar,
+        "MENZEL CHEKIR"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 42.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 30.0 ;
+            dal:lieu "RN 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 41.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 44.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ] ;
+    dal:codeZone 931011 ;
+    dal:dansGouvernorat dal:Gouvernorat_Sfax ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 2 ;
+    dal:prixM2 38.000 ;
+    dal:superficieM2 157909.0 .
+
+dal:Zone_931100 a dal:Zone ;
+    skos:prefLabel "الخبطة تطاوين"@ar,
+        "Tataouine el khabta"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 120.0 ;
+            dal:lieu "Jerba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 100.0 ;
+            dal:lieu "Zarzis" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 120.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "GP19" ] ;
+    dal:codeZone 931100 ;
+    dal:dansGouvernorat dal:Gouvernorat_Tataouine ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 2 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 139550.0 .
+
+dal:Zone_931103 a dal:Zone ;
+    skos:prefLabel "تاجرة مدنين القسط الأول"@ar,
+        "Tejra Mednibe Tranche 1"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 65.0 ;
+            dal:lieu "Zarzis" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "Jerba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "Gabes" ] ;
+    dal:codeZone 931103 ;
+    dal:dansGouvernorat dal:Gouvernorat_Médenine ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 25 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 282500.0 .
+
+dal:Zone_931206 a dal:Zone ;
+    skos:prefLabel "الزريبة 4 القسط الأول"@ar,
+        "Zriba 4 1 Tranche"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "Bir Mchergua" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 43.0 ;
+            dal:lieu "GP3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ] ;
+    dal:codeZone 931206 ;
+    dal:dansGouvernorat dal:Gouvernorat_Zaghouan ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 4 ;
+    dal:prixM2 60.000 ;
+    dal:superficieM2 900015.0 .
+
+dal:Zone_931208 a dal:Zone ;
+    skos:prefLabel "بني خلاد سيدي التومي"@ar,
+        "Beni khalled Borj Ettoumi"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 12.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 18.0 ;
+            dal:lieu "Grombalia" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 40.0 ;
+            dal:lieu "Tunis Cartage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 17.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "La Goulette" ] ;
+    dal:codeZone 931208 ;
+    dal:dansGouvernorat dal:Gouvernorat_Nabeul ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 19 ;
+    dal:prixM2 100.000 ;
+    dal:superficieM2 210770.0 .
+
+dal:Zone_931300 a dal:Zone ;
+    skos:prefLabel "القصرين توسعة"@ar,
+        "KASSERINE Extention"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ] ;
+    dal:codeZone 931300 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kasserine ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 24 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 0.0 .
+
+dal:Zone_931301 a dal:Zone ;
+    skos:prefLabel "القصرين"@ar,
+        "KASSERINE"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 204.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 200.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 191.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "RN13" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Kasserine" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ] ;
+    dal:codeZone 931301 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kasserine ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 4 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 137847.0 .
+
+dal:Zone_931402 a dal:Zone ;
+    skos:prefLabel "القيروان 2"@ar,
+        "KAIROUAN II"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 60.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "GP2" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 50.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 50.0 ;
+            dal:lieu "Sousse  Ezzouhor(Marchandise)" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 50.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ] ;
+    dal:codeZone 931402 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kairouan ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 1 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 262574.0 .
+
+dal:Zone_931403 a dal:Zone ;
+    skos:prefLabel "حاجب العيون"@ar,
+        "HAJEB LAAYOUN"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 127.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 127.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 4.0 ;
+            dal:lieu "GP3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 127.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 127.0 ;
+            dal:lieu "Sousse  Ezzouhor(Marchandise)" ] ;
+    dal:codeZone 931403 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kairouan ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 13 ;
+    dal:prixM2 20.000 ;
+    dal:superficieM2 102352.0 .
+
+dal:Zone_931500 a dal:Zone ;
+    skos:prefLabel "جندوبة الإرتياح"@ar,
+        "Jendouba El IRTIYEH"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 164.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 26.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 15.0 ;
+            dal:lieu "Benbechir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "GP6" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 79.0 ;
+            dal:lieu "Tabarka" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ] ;
+    dal:codeZone 931500 ;
+    dal:dansGouvernorat dal:Gouvernorat_Jendouba ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 19 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 305479.0 .
+
+dal:Zone_931501 a dal:Zone ;
+    skos:prefLabel "جندوبة"@ar,
+        "JENDOUBA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP6" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 170.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 31.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 85.0 ;
+            dal:lieu "Tabarka" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "Jendouba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ] ;
+    dal:codeZone 931501 ;
+    dal:dansGouvernorat dal:Gouvernorat_Jendouba ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 50.000 ;
+    dal:superficieM2 100000.0 .
+
+dal:Zone_9315043 a dal:Zone ;
+    skos:prefLabel "طبرقة 2"@ar,
+        "TABARKA 2"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 194.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 17.0 ;
+            dal:lieu "Tabarka" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 65.0 ;
+            dal:lieu "Jendouba" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP7" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 81.0 ;
+            dal:lieu "A3" ] ;
+    dal:codeZone 9315043 ;
+    dal:dansGouvernorat dal:Gouvernorat_Jendouba ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 50.000 ;
+    dal:superficieM2 135892.0 .
+
+dal:Zone_931606 a dal:Zone ;
+    skos:prefLabel "قبلاط"@ar,
+        "GOUBELAT"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 15.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 28.0 ;
+            dal:lieu "Mjez Elbeb" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 70.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 81.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 15.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ] ;
+    dal:codeZone 931606 ;
+    dal:dansGouvernorat dal:Gouvernorat_Béja ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 50.000 ;
+    dal:superficieM2 123413.0 .
+
+dal:Zone_931704 a dal:Zone ;
+    skos:prefLabel "قعفور"@ar,
+        "GAFOUR"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "Gaafour" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 20.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 50.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 129.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 118.0 ;
+            dal:lieu "Tunis Carthage" ] ;
+    dal:codeZone 931704 ;
+    dal:dansGouvernorat dal:Gouvernorat_Siliana ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 12 ;
+    dal:prixM2 20.000 ;
+    dal:superficieM2 104426.0 .
+
+dal:Zone_931705 a dal:Zone ;
+    skos:prefLabel "مكثر"@ar,
+        "MAKTHER"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 83.0 ;
+            dal:lieu "Gaafour" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP4" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 172.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 171.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 110.0 ;
+            dal:lieu "A3" ] ;
+    dal:codeZone 931705 ;
+    dal:dansGouvernorat dal:Gouvernorat_Siliana ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 1 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 40000.0 .
+
+dal:Zone_931706 a dal:Zone ;
+    skos:prefLabel "بوعرادة 2 قسط اول"@ar,
+        "Bouarada II"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Bouarada" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 40.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 97.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 17.0 ;
+            dal:lieu "GP4" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 94.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ] ;
+    dal:codeZone 931706 ;
+    dal:dansGouvernorat dal:Gouvernorat_Siliana ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 22 ;
+    dal:prixM2 35.000 ;
+    dal:superficieM2 224968.0 .
+
+dal:Zone_931803 a dal:Zone ;
+    skos:prefLabel "الكريب"@ar,
+        "El Krib"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 7.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 140.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 134.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 40.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 16.0 ;
+            dal:lieu "Gaafour" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ] ;
+    dal:codeZone 931803 ;
+    dal:dansGouvernorat dal:Gouvernorat_Siliana ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 20 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 100200.0 .
+
+dal:Zone_931804 a dal:Zone ;
+    skos:prefLabel "الكاف توسعة"@ar,
+        "El Kef Extension"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 83.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 173.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP5" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 179.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 32.0 ;
+            dal:lieu "El Kef" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ] ;
+    dal:codeZone 931804 ;
+    dal:dansGouvernorat dal:Gouvernorat_LeKef ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 7 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 100385.0 .
+
+dal:Zone_9318300 a dal:Zone ;
+    skos:prefLabel "واد الرمل الكاف"@ar,
+        "El Kef Oued Errmal"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 86.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 189.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 31.0 ;
+            dal:lieu "El Kef" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 183.0 ;
+            dal:lieu "Tunis Carthage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP5" ] ;
+    dal:codeZone 9318300 ;
+    dal:dansGouvernorat dal:Gouvernorat_LeKef ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 6 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 120000.0 .
+
+dal:Zone_931897 a dal:Zone ;
+    skos:prefLabel "جلمة سيدي بوزيد"@ar,
+        "Jelma Sidi Bouzid"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 160.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 83.0 ;
+            dal:lieu "Maknassy" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 138.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 156.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "RN3" ] ;
+    dal:codeZone 931897 ;
+    dal:dansGouvernorat dal:Gouvernorat_SidiBouzid ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 14 ;
+    dal:prixM2 45.000 ;
+    dal:superficieM2 150000.0 .
+
+dal:Zone_931899 a dal:Zone ;
+    skos:prefLabel "أم العضام سيدي بوزيد"@ar,
+        "OM Laatham Sidi Bouzid"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "RN13" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 130.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 152.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 75.0 ;
+            dal:lieu "Maknassy" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 148.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ] ;
+    dal:codeZone 931899 ;
+    dal:dansGouvernorat dal:Gouvernorat_SidiBouzid ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 76 ;
+    dal:prixM2 60.000 ;
+    dal:superficieM2 500000.0 .
+
+dal:Zone_931900 a dal:Zone ;
+    skos:prefLabel "لسودة القسط الأول"@ar,
+        "LASSOUDA"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 109.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 133.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 129.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "RN13" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 64.0 ;
+            dal:lieu "Maknassy" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ] ;
+    dal:codeZone 931900 ;
+    dal:dansGouvernorat dal:Gouvernorat_SidiBouzid ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 2 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 201000.0 .
+
+dal:Zone_932108 a dal:Zone ;
+    skos:prefLabel "سبيطلة"@ar,
+        "Sbitla"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 167.0 ;
+            dal:lieu "Thyna" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 148.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Sbeitla" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 161.0 ;
+            dal:lieu "Sfax" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 1.0 ;
+            dal:lieu "RN13" ] ;
+    dal:codeZone 932108 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kasserine ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 1 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 50000.0 .
+
+dal:Zone_932109 a dal:Zone ;
+    skos:prefLabel "باجة بوتفاحة"@ar,
+        "Beja Bouteffaha"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP6" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 122.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 2.0 ;
+            dal:lieu "Beja" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 6.0 ;
+            dal:lieu "A3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 63.0 ;
+            dal:lieu "Tabarka" ] ;
+    dal:codeZone 932109 ;
+    dal:dansGouvernorat dal:Gouvernorat_Béja ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 38.000 ;
+    dal:superficieM2 289044.0 .
+
+dal:Zone_932112 a dal:Zone ;
+    skos:prefLabel "قربة"@ar,
+        "Korba"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 84.0 ;
+            dal:lieu "Tunis Cartage" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 85.0 ;
+            dal:lieu "La Goulette" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "Grombalia" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 37.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ] ;
+    dal:codeZone 932112 ;
+    dal:dansGouvernorat dal:Gouvernorat_Nabeul ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:prixM2 70.000 ;
+    dal:superficieM2 63330.0 .
+
+dal:Zone_932114 a dal:Zone ;
+    skos:prefLabel "توزر كستيليا"@ar,
+        "Tozeur Kastilia"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "Tozeur" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 200.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 5.0 ;
+            dal:lieu "GP3" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 3.0 ;
+            dal:lieu "Tozeur" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 180.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ] ;
+    dal:codeZone 932114 ;
+    dal:dansGouvernorat dal:Gouvernorat_Tozeur ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 12 ;
+    dal:prixM2 35.000 ;
+    dal:superficieM2 200000.0 .
+
+dal:Zone_932117 a dal:Zone ;
+    skos:prefLabel "القلعة قبلي"@ar,
+        "EL Golaa"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 100.0 ;
+            dal:lieu "Tozeur" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 150.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 150.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 150.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 29.0 ;
+            dal:lieu "GP16" ] ;
+    dal:codeZone 932117 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kébili ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 9 ;
+    dal:prixM2 32.000 ;
+    dal:superficieM2 372403.0 .
+
+dal:Zone_932119 a dal:Zone ;
+    skos:prefLabel "راس المرج المنستير"@ar,
+        "Ras El Morj Monastir"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP 1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 35.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "40 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "Monastir" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 11.0 ;
+            dal:lieu "A1" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 11.0 ;
+            dal:lieu "Kerker" ] ;
+    dal:codeZone 932119 ;
+    dal:dansGouvernorat dal:Gouvernorat_Monastir ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 54 ;
+    dal:prixM2 70.000 ;
+    dal:superficieM2 397260.0 .
+
+dal:Zone_932128 a dal:Zone ;
+    skos:prefLabel "إسطفتيمي"@ar,
+        "Hstaftimi"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 120.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "20 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "non précisé"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 90.0 ;
+            dal:lieu "Tozeur" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP16" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 115.0 ;
+            dal:lieu "Gabes" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 140.0 ;
+            dal:lieu "A1" ] ;
+    dal:codeZone 932128 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kébili ;
+    dal:devRegional false ;
+    dal:lotsDisponibles 0 ;
+    dal:superficieM2 1000000.0 .
+
+dal:Zone_932132 a dal:Zone ;
+    skos:prefLabel "السبيخة 2"@ar,
+        "Sbikha 2"@fr ;
+    dal:aProximite [ a dal:Proximite ;
+            dal:commodite dal:Port ;
+            dal:distanceKm 65.0 ;
+            dal:lieu "Sousse" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Telephone ;
+            dal:etat "7 paires"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:RouteNationale ;
+            dal:distanceKm 0.0 ;
+            dal:lieu "GP2" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Electricite ;
+            dal:etat "100 kVA/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Aeroport ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gare ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "Enfidha" ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Eau ;
+            dal:etat "20 m³/jour/ha"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Assainissement ;
+            dal:etat "zone non assainie"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Gaz ;
+            dal:etat "4 bar"@fr ],
+        [ a dal:Proximite ;
+            dal:commodite dal:Autoroute ;
+            dal:distanceKm 45.0 ;
+            dal:lieu "A1" ] ;
+    dal:codeZone 932132 ;
+    dal:dansGouvernorat dal:Gouvernorat_Kairouan ;
+    dal:devRegional true ;
+    dal:lotsDisponibles 54 ;
+    dal:prixM2 80.000 ;
+    dal:superficieM2 999703.0 .
+
+dal:aProximite a owl:ObjectProperty ;
+    rdfs:domain dal:Zone ;
+    rdfs:range dal:Proximite .
+
+dal:codeZone a owl:DatatypeProperty ;
+    rdfs:domain dal:Zone .
+
+dal:commodite a owl:ObjectProperty ;
+    rdfs:domain dal:Proximite ;
+    rdfs:range dal:Commodite .
+
+dal:commoditeUtile a owl:ObjectProperty ;
+    rdfs:domain dal:Secteur ;
+    rdfs:range dal:Commodite .
+
+dal:conceptP1 a owl:DatatypeProperty .
+
+dal:dansGouvernorat a owl:ObjectProperty ;
+    rdfs:domain dal:Zone ;
+    rdfs:range dal:Gouvernorat .
+
+dal:designePar a owl:DatatypeProperty ;
+    rdfs:domain dal:ServiceAFI .
+
+dal:devRegional a owl:DatatypeProperty ;
+    rdfs:domain dal:Zone .
+
+dal:distanceKm a owl:DatatypeProperty ;
+    rdfs:domain dal:Proximite .
+
+dal:etat a owl:DatatypeProperty ;
+    rdfs:domain dal:Proximite .
+
+dal:fiche a owl:DatatypeProperty ;
+    rdfs:domain dal:ServiceAFI .
+
+dal:ficheLiee a owl:DatatypeProperty ;
+    rdfs:domain dal:ServiceAFI .
+
+dal:fourniPar a owl:ObjectProperty ;
+    rdfs:domain dal:ServiceAFI ;
+    rdfs:range dal:Organisme .
+
+dal:lieu a owl:DatatypeProperty ;
+    rdfs:domain dal:Proximite .
+
+dal:lotsDisponibles a owl:DatatypeProperty ;
+    rdfs:domain dal:Zone .
+
+dal:motCle a owl:DatatypeProperty ;
+    rdfs:domain dal:ServiceAFI .
+
+dal:prixM2 a owl:DatatypeProperty ;
+    rdfs:domain dal:Zone .
+
+dal:questionDocuments a owl:DatatypeProperty ;
+    rdfs:domain dal:Secteur .
+
+dal:relevDe a owl:ObjectProperty ;
+    rdfs:domain dal:Secteur ;
+    rdfs:range dal:Organisme .
+
+dal:source a owl:DatatypeProperty .
+
+dal:superficieM2 a owl:DatatypeProperty ;
+    rdfs:domain dal:Zone .
+
+dal:Gouvernorat_BenArous a dal:Gouvernorat ;
+    skos:prefLabel "بن عروس"@ar,
+        "Ben Arous"@fr .
+
+dal:Gouvernorat_Gabès a dal:Gouvernorat ;
+    skos:prefLabel "قابس"@ar,
+        "Gabès"@fr .
+
+dal:Gouvernorat_Mahdia a dal:Gouvernorat ;
+    skos:prefLabel "المهدية"@ar,
+        "Mahdia"@fr .
+
+dal:Gouvernorat_Manouba a dal:Gouvernorat ;
+    skos:prefLabel "منوبة"@ar,
+        "Manouba"@fr .
+
+dal:Gouvernorat_Médenine a dal:Gouvernorat ;
+    skos:prefLabel "مدنين"@ar,
+        "Médenine"@fr .
+
+dal:Gouvernorat_Tataouine a dal:Gouvernorat ;
+    skos:prefLabel "تطاوين"@ar,
+        "Tataouine"@fr .
+
+dal:Gouvernorat_Tozeur a dal:Gouvernorat ;
+    skos:prefLabel "توزر"@ar,
+        "Tozeur"@fr .
+
+dal:Gouvernorat_Tunis a dal:Gouvernorat ;
+    skos:prefLabel "تونس"@ar,
+        "Tunis"@fr .
+
+dal:Gouvernorat_Zaghouan a dal:Gouvernorat ;
+    skos:prefLabel "زغوان"@ar,
+        "Zaghouan"@fr .
+
+dal:APIA a dal:Organisme ;
+    skos:altLabel "APIA"@fr ;
+    skos:notation "APIA" ;
+    skos:prefLabel "Agence de Promotion des Investissements Agricoles"@fr ;
+    dal:conceptP1 "Organisme:APIA" .
+
+dal:APII a dal:Organisme ;
+    skos:altLabel "APII"@fr ;
+    skos:notation "APII" ;
+    skos:prefLabel "Agence de Promotion de l'Industrie et de l'Innovation"@fr ;
+    dal:conceptP1 "Organisme:APII" .
+
+dal:Gouvernorat_Béja a dal:Gouvernorat ;
+    skos:prefLabel "باجة"@ar,
+        "Béja"@fr .
+
+dal:Gouvernorat_Kébili a dal:Gouvernorat ;
+    skos:prefLabel "قبلي"@ar,
+        "Kébili"@fr .
+
+dal:Gouvernorat_LeKef a dal:Gouvernorat ;
+    skos:prefLabel "الكاف"@ar,
+        "Le Kef"@fr .
+
+dal:Gouvernorat_Monastir a dal:Gouvernorat ;
+    skos:prefLabel "المنستير"@ar,
+        "Monastir"@fr .
+
+dal:Gouvernorat_Nabeul a dal:Gouvernorat ;
+    skos:prefLabel "نابل"@ar,
+        "Nabeul"@fr .
+
+dal:Gouvernorat_Ariana a dal:Gouvernorat ;
+    skos:prefLabel "أريانة"@ar,
+        "Ariana"@fr .
+
+dal:Gouvernorat_Bizerte a dal:Gouvernorat ;
+    skos:prefLabel "بنزرت"@ar,
+        "Bizerte"@fr .
+
+dal:Gouvernorat_Jendouba a dal:Gouvernorat ;
+    skos:prefLabel "جندوبة"@ar,
+        "Jendouba"@fr .
+
+dal:Gouvernorat_Kasserine a dal:Gouvernorat ;
+    skos:prefLabel "القصرين"@ar,
+        "Kasserine"@fr .
+
+dal:Gouvernorat_SidiBouzid a dal:Gouvernorat ;
+    skos:prefLabel "سيدي بوزيد"@ar,
+        "Sidi Bouzid"@fr .
+
+dal:Demarche a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Démarche"@fr .
+
+dal:Gouvernorat_Kairouan a dal:Gouvernorat ;
+    skos:prefLabel "القيروان"@ar,
+        "Kairouan"@fr .
+
+dal:Gouvernorat_Sfax a dal:Gouvernorat ;
+    skos:prefLabel "صفاقس"@ar,
+        "Sfax"@fr .
+
+dal:Gouvernorat_Siliana a dal:Gouvernorat ;
+    skos:prefLabel "سليانة"@ar,
+        "Siliana"@fr .
+
+dal:Gouvernorat_Sousse a dal:Gouvernorat ;
+    skos:prefLabel "سوسة"@ar,
+        "Sousse"@fr .
+
+dal:Secteur a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Secteur d'activité"@fr .
+
+dal:AFI a dal:Organisme ;
+    skos:altLabel "الوكالة العقارية الصناعية"@ar,
+        "AFI"@fr ;
+    skos:notation "AFI" ;
+    skos:prefLabel "Agence Foncière Industrielle"@fr ;
+    dal:conceptP1 "Organisme:AFI" .
+
+dal:Organisme a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Organisme"@fr .
+
+dal:Commodite a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Commodité ou service proche"@fr .
+
+dal:ServiceAFI a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Service de l'AFI"@fr .
+
+dal:Concept a owl:Class ;
+    skos:prefLabel "Concept du domaine"@fr .
+
+dal:Gouvernorat a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Gouvernorat"@fr .
+
+dal:Eau a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:altLabel "ماء"@ar,
+        "Wasser"@de,
+        "water"@en,
+        "eau"@fr,
+        "su"@tr ;
+    skos:prefLabel "الماء الصالح للشرب"@ar,
+        "Trinkwasser"@de,
+        "Drinking water"@en,
+        "Eau potable"@fr,
+        "İçme suyu"@tr ;
+    dal:conceptP1 "Commodite:Eau" .
+
+dal:Electricite a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:altLabel "كهرباء"@ar,
+        "kahraba"@ar-Latn-TN,
+        "Strom"@de,
+        "electricity"@en,
+        "électricité"@fr,
+        "elektrik"@tr ;
+    skos:prefLabel "الكهرباء"@ar,
+        "Strom"@de,
+        "Electricity"@en,
+        "Électricité"@fr,
+        "Elektrik"@tr ;
+    dal:conceptP1 "Commodite:Electricite" .
+
+dal:Telephone a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:prefLabel "الهاتف"@ar,
+        "Telefon"@de,
+        "Telephone"@en,
+        "Téléphone"@fr,
+        "Telefon"@tr .
+
+dal:Aeroport a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:altLabel "مطار"@ar,
+        "matar"@ar-Latn-TN,
+        "Flughafen"@de,
+        "airport"@en,
+        "aéroport"@fr,
+        "havalimanı"@tr ;
+    skos:prefLabel "المطار"@ar,
+        "Flughafen"@de,
+        "Airport"@en,
+        "Aéroport"@fr,
+        "Havalimanı"@tr ;
+    dal:conceptP1 "Commodite:Aeroport" .
+
+dal:Autoroute a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:prefLabel "الطريق السيارة"@ar,
+        "Autobahn"@de,
+        "Motorway"@en,
+        "Autoroute"@fr,
+        "Otoyol"@tr .
+
+dal:Gare a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:prefLabel "محطة القطار"@ar,
+        "Bahnhof"@de,
+        "Railway station"@en,
+        "Gare"@fr,
+        "Tren istasyonu"@tr ;
+    dal:conceptP1 "Commodite:Gare" .
+
+dal:Gaz a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:altLabel "غاز"@ar,
+        "Gas"@de,
+        "gas"@en,
+        "gaz"@fr ;
+    skos:prefLabel "الغاز الطبيعي"@ar,
+        "Erdgas"@de,
+        "Natural gas"@en,
+        "Gaz naturel"@fr,
+        "Doğal gaz"@tr ;
+    dal:conceptP1 "Commodite:Gaz" .
+
+dal:RouteNationale a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:prefLabel "الطريق الوطنية"@ar,
+        "Nationalstraße"@de,
+        "National road"@en,
+        "Route nationale"@fr,
+        "Ulusal yol"@tr .
+
+dal:Assainissement a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:prefLabel "التطهير"@ar,
+        "Abwasserentsorgung"@de,
+        "Sanitation"@en,
+        "Assainissement"@fr,
+        "Kanalizasyon"@tr .
+
+dal:Port a owl:Class ;
+    rdfs:subClassOf dal:Commodite ;
+    skos:altLabel "ميناء"@ar,
+        "mina"@ar-Latn-TN,
+        "Hafen"@de,
+        "harbour"@en,
+        "port"@fr,
+        "liman"@tr ;
+    skos:prefLabel "الميناء"@ar,
+        "Hafen"@de,
+        "Port"@en,
+        "Port"@fr,
+        "Liman"@tr ;
+    dal:conceptP1 "Commodite:Port" .
+
+dal:Zone a owl:Class ;
+    rdfs:subClassOf dal:Concept ;
+    skos:prefLabel "Zone industrielle"@fr .
+
+dal:Proximite a owl:Class ;
+    skos:prefLabel "Distance d'une zone à une commodité"@fr .
+

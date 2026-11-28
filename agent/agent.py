@@ -82,11 +82,12 @@ OUTILS = [
         "dans un gouvernorat ou selon des critères (surface, prix, commodité). "
         "Renvoie les 5 meilleures zones industrielles de l'AFI, triées par prix.",
         {
-            "gouvernorat": {"type": "string", "description": "Nom du gouvernorat, ex. Sfax"},
+            "gouvernorat": {"type": "string", "description": "Gouvernorat cité par le visiteur ; vide s'il n'en cite aucun. "
+                                                             "Ne jamais en choisir un à sa place."},
             "surface_min": {"type": "number", "description": "Surface minimale d'un lot, en m²"},
             "prix_max": {"type": "number", "description": "Prix unitaire maximum de la zone"},
             "dev_regional": {"type": "boolean", "description": "Zones de développement régional seulement"},
-            "commodite": {"type": "string", "description": "Commodité ou service proche, ex. port"},
+            "commodite": {"type": "string", "description": "Commodité demandée par le visiteur (port, aéroport, gare...)"},
         },
     ),
     _outil(
@@ -417,6 +418,14 @@ def gabarit(nom: str, resultat: dict) -> str:
         return gabarit_fiche(resultat, "fiche")
     if nom == "contact_afi":
         return "\n".join(p for p in (resultat.get("_note"), gabarit_fiche(resultat, "contact")) if p)
+    if nom == "organisme_secteur":
+        if not resultat.get("organismes"):
+            return ""
+        noms = ", ".join(f"{sigle} ({libelle})" for sigle, libelle in resultat["organismes"])
+        return f"Organisme chargé de ce secteur : {noms}."
+    if nom == "zone_inconnue":
+        phrase = f"Je ne trouve aucune zone « {resultat['nom']} » dans les données de l'AFI.\n[[CHOIX:Zones disponibles]]"
+        return "\n\n".join(p for p in (phrase, _contact()) if p)
     return ""
 
 
@@ -552,9 +561,9 @@ _REGLES = re.compile(r"autoris|interdit|activit|hauteur|\bcos\b|\bcuf\b|retrait|
                      r"[ée]tages?|\bnbni\b|\bbni\b|tabe9|height|storeys?|floors?|نبني|البناء|بناء|طوابق|طابق|ارتفاع|علو", re.I)
 # Question de texte sur une zone (« puis-je revendre mon terrain à El Krib ? ») : ses documents, pas sa fiche
 _QUESTION_TEXTE = re.compile(
-    r"peux|puis[- ]je|peut[- ]on|est[- ]ce que|droit|revendre|c[ée]der|louer|d[ée]lai|obligation|"
-    r"can i|allowed|resell|deadline|nejjem|najjem|najem|nbi3|نجم|نقدر|يمكن|هل يمكن|بيع|آجال|أجل", re.I)
-_COMPARAISON_MOTS = re.compile(r"compar|vs|versus|nkaren|n9aren|nqaren|نقارن|قارن|مقارنة|vergleich|karşılaştır", re.I)
+    r"\bpeux|\bpuis[- ]je|peut[- ]on|est[- ]ce que|\bdroit\b|revendre|c[ée]der|louer|d[ée]lai|obligation|"
+    r"\bcan i\b|allowed|resell|deadline|\bnejjem\b|\bnajjem\b|\bnajem\b|nbi3|نجم|نقدر|يمكن|هل يمكن|بيع|آجال|أجل", re.I)
+_COMPARAISON_MOTS = re.compile(r"compar|\bvs\b|versus|nkaren|n9aren|nqaren|نقارن|قارن|مقارنة|vergleich|karşılaştır", re.I)
 _CONTACT = re.compile(r"contact|joindre|appeler|t[ée]l[ée]phone|e-?mail|\bfax\b|adresse de l.afi|un conseiller", re.I)
 _QUESTION_LIEU = re.compile(r"quelle r[ée]gion|quel(?:le)?s? gouvernorats?|\bo[ùu]\b|which region|\bwhere\b|"
                             r"أي منطقة|أي جهة|أين|وين|\bwin\b", re.I)
@@ -562,6 +571,26 @@ _INCITATION = re.compile(r"\b(?:incitations?|incentives?|avantages?|subventions?
 _PROMESSE = re.compile(r"`|\boutils?\b|patienter|je vais (?:chercher|utiliser|rechercher|consulter|vérifier)", re.I)
 NOTE_INCITATIONS = ("Zones classées « développement régional » dans les données de l'AFI. "
                     "Pour le détail des incitations, contactez l'AFI.")
+
+
+# « la zone Atlantis », « zone industrielle de Xyz », « Atlantis zone » : nom propre présenté comme une zone
+_NOM_DE_ZONE = re.compile(
+    r"\b(?:[Zz]ones?|ZONES?)\s+(?:[Ii]ndustrielles?\s+)?(?:de\s+|d['’]\s*|du\s+|of\s+)?"
+    r"(?P<a>[A-Z][\w'’-]{2,}(?:\s+[A-Z][\w'’-]+){0,3})"
+    r"|(?P<b>[A-Z][\w'’-]{2,}(?:\s+[A-Z][\w'’-]+){0,3})\s+(?:[Ii]ndustrial\s+)?[Zz]ones?\b")
+_PAS_UN_NOM = {"afi", "franche", "industrielle", "industrial", "free", "the", "la", "le", "les", "une", "des",
+               "quelle", "quelles", "which", "what", "est", "sont", "in", "dans", "en", "lots", "lot", "plots"}
+
+
+def zone_inconnue(message: str) -> Optional[str]:
+    """Nom propre présenté comme une zone et qui ne correspond à aucun lieu connu ; None sinon."""
+    trouve = _NOM_DE_ZONE.search(message)
+    if not trouve:
+        return None
+    nom = (trouve.group("a") or trouve.group("b")).strip(" '’-")
+    if not _simple(nom) or _simple(nom).split()[0] in _PAS_UN_NOM or _lieux(nom, preference="zone"):
+        return None
+    return nom
 
 
 def dans_le_domaine(texte: str) -> bool:
@@ -594,6 +623,10 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if _HORS_DONNEES.search(message):
         # taux d'une banque, montant d'un prêt : l'AFI n'a pas cette information
         return [("contact_afi", executer_outil("contact_afi", {}) | {"_note": NOTE_HORS_DONNEES})]
+    if _HORS_SERVICES.search(message):
+        # permis de construire une maison, passeport... : pas un service de l'AFI (besoin BF24) ;
+        # audit du 28/11 : les pièces d'achat d'un lot étaient données pour un permis de construire
+        return [("contact_afi", executer_outil("contact_afi", {}) | {"_note": NOTE_HORS_SERVICES})]
     par_concept = _service_des_concepts(concepts)   # avant les mots français : plus précis
     if par_concept == "":                       # « ما هي الوثائق المطلوبة؟ » : trop vague
         return [("service_afi", {"ok": False, "erreur": "Service à préciser par le visiteur.", "choix_services": True})]
@@ -617,6 +650,10 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
         return [("contact_afi", executer_outil("contact_afi", {}))]
 
     zones = zones_citees(message)
+    inconnue = zone_inconnue(message) if not zones else None
+    if inconnue:
+        # « la zone Atlantis » : le dire, plutôt que lister 5 zones sans rapport (audit du 28/11)
+        return [("zone_inconnue", {"ok": True, "nom": inconnue})]
     if len(zones) >= 2 and _COMPARAISON.search(message):
         return [("comparer_zones", executer_outil("comparer_zones", {"zones": zones}))]
     if zones:
@@ -639,6 +676,18 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
 
     indices = indices_de_recherche(concepts)
     criteres = {c: v for c, v in indices.items() if c != "lieux"}
+    info_secteur = next((i for i in (secteur_de(c) for c in concepts or [] if c.startswith("Secteur:")) if i), None)
+    if info_secteur and not criteres and not indices["lieux"]:
+        # « 3andi projet sardine » : organisme chargé du secteur, passage officiel, et zones proches de la
+        # commodité utile (port pour la pêche) ; tout vient de l'ontologie (ontologie/dalila.ttl).
+        # Audit du 28/11 : le concept était ignoré (37 s puis « introuvable »), ou le modèle inventait Sfax.
+        appels = [("organisme_secteur", {"ok": True, **info_secteur})]
+        appels += _documents(info_secteur["question"])
+        if info_secteur.get("commodite"):
+            zones_secteur = executer_outil("rechercher_zones", {"commodite": info_secteur["commodite"]})
+            if zones_secteur.get("ok") and zones_secteur.get("zones"):
+                appels.append(("rechercher_zones", zones_secteur | {"_note": NOTE_ZONES_PORT}))
+        return appels
     incitation = "Incitation" in (concepts or []) or bool(_INCITATION.search(message))
     if incitation and not criteres and not indices["lieux"] and not _QUESTION_LIEU.search(message):
         # « quels avantages fiscaux ? » : la réponse est dans les documents (consignes), pas une liste de zones ;
@@ -674,6 +723,18 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     return [("rechercher_zones", resultat)]
 
 
+# Concept de secteur de P1 → (question posée aux documents, recherche de zones utile ou None)
+# Secours si l'ontologie (rdflib) n'est pas installée : mêmes faits que ontologie/generer.py.
+SECTEURS = {
+    "Secteur:Peche": ("Quelles activités de pêche, d'aquaculture et de conserves des produits de la pêche "
+                      "couvre le code de l'APIA ?", {"commodite": "port"}),
+    "Secteur:Agroalimentaire": ("Quels sont les chiffres clés et les opportunités du secteur agroalimentaire "
+                                "en Tunisie ?", None),
+    "Secteur:Textile": ("Quels sont les chiffres clés et les opportunités du secteur textile et habillement "
+                        "en Tunisie ?", None),
+}
+NOTE_ZONES_PORT = "Zones industrielles proches d'un port :"
+
 _DOCUMENTS = re.compile(
     r"d[ée]marche|pi[èe]ces?\b|documents?|dossier|conditions?|proc[ée]dure|[ée]tapes?|acqu[ée]rir|acquisition|"
     r"obligations?|d[ée]lais?|r[èe]gles?|r[èe]glement|cahiers? des charges|hauteur|\bcos\b|\bcuf\b|retraits?|"
@@ -705,6 +766,46 @@ NOTE_HORS_DONNEES = ("L'AFI ne fixe pas les taux ni les montants des prêts : re
                      "Pour une question sur un lot ou un service de l'AFI :")
 
 
+# Démarches qui ne relèvent pas de l'AFI : la municipalité, la police, la conservation foncière...
+_HORS_SERVICES = re.compile(
+    r"permis de (?:construire|b[âa]tir|conduire)|building permit|baugenehmigung|yap[ıi] ruhsat|رخصة (?:بناء|البناء|سياقة)|"
+    r"\b(?:maison|villa|appartement|logement|house|apartment|wohnung|haus|ev|daire|دار|منزل|شقة)\b.*\b(?:construire|acheter|louer|"
+    r"build|buy|rent|bauen|kaufen|mieten|nbni|nechri|نبني|نشري|بناء|شراء)\b|"
+    r"\b(?:construire|acheter|louer|build|buy|rent|nbni|nechri)\b.*\b(?:maison|villa|appartement|logement|house|apartment|dar)\b|"
+    r"passeport|passport|reisepass|pasaport|جواز سفر|carte d.identit[ée]|identity card|بطاقة التعريف|"
+    r"carte grise|permis de s[ée]jour|visa\b|extrait de naissance|acte de naissance|birth certificate|"
+    r"casier judiciaire|بطاقة عدد 3", re.I)
+NOTE_HORS_SERVICES = ("Cette démarche n'est pas un service de l'AFI : je ne peux pas vous en donner les étapes. "
+                      "L'AFI peut vous orienter :")
+
+
+def service_de(concept: str) -> Optional[str]:
+    """Mot-clé de la fiche de service désignée par un concept, lu dans l'ontologie."""
+    try:
+        from ontologie.requetes import service_du_concept
+        trouve = service_du_concept(concept)
+        if trouve:
+            return trouve
+    except Exception:          # rdflib absent ou ontologie illisible : table de secours
+        pass
+    return SERVICE_PAR_CONCEPT.get(concept) or ("hypothèque" if concept == "Financement" else None)
+
+
+def secteur_de(concept: str) -> Optional[dict]:
+    """Organismes, page officielle, question aux documents et commodité utile d'un secteur (ontologie)."""
+    try:
+        from ontologie.requetes import secteur
+        trouve = secteur(concept)
+        if trouve:
+            return trouve
+    except Exception:
+        pass
+    if concept not in SECTEURS:
+        return None
+    question, recherche = SECTEURS[concept]
+    return {"question": question, "commodite": (recherche or {}).get("commodite"), "organismes": [], "source": None}
+
+
 def _service_des_concepts(concepts: Optional[list[str]]) -> Optional[str]:
     """Service demandé d'après les concepts de P1 ; « » si la demande est trop vague ; None sinon.
 
@@ -712,11 +813,10 @@ def _service_des_concepts(concepts: Optional[list[str]]) -> Optional[str]:
     passaient par le modèle puis le mode dégradé, faute de mots français.
     """
     c = set(concepts or [])
-    for concept, nom in SERVICE_PAR_CONCEPT.items():
+    # concept → fiche de service : relation dal:designePar de l'ontologie (secours : SERVICE_PAR_CONCEPT)
+    for concept in [*SERVICE_PAR_CONCEPT, "Financement"]:   # « Financement » : un papier pour un prêt
         if concept in c:
-            return nom
-    if "Financement" in c:
-        return "hypothèque"                    # un papier pour la banque, pour un prêt
+            return service_de(concept)
     if c & {"Demarche:Documents", "Demarche:Procedure"}:
         if c & {"Demarche:Acquisition", "Lot"}:
             return "documents pour acheter un lot"

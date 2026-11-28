@@ -4,6 +4,7 @@ bge-m3 est remplacé par un faux encodeur (sac de mots) : ces tests vérifient l
 La qualité réelle est mesurée par mesures/eval_reponses.py sur mesures/questions_difficiles.jsonl.
 """
 import re
+import zlib
 
 import numpy as np
 import pytest
@@ -20,7 +21,9 @@ def faux_vecteurs(textes):
     for t in textes:
         v = np.zeros(512)
         for mot in re.findall(r"\w+", t.lower()):
-            v[hash(mot) % 512] += 1
+            # crc32 et non hash() : hash() change à chaque lancement de Python, et une collision
+            # tirée au hasard faisait parfois échouer « xyzzy plugh » (vu à l'audit du 28/11)
+            v[zlib.crc32(mot.encode()) % 512] += 1
         sortie.append(v / (np.linalg.norm(v) or 1))
     return np.array(sortie)
 
