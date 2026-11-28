@@ -580,3 +580,44 @@ def test_comparaison_en_arabe_sans_mot_francais(monkeypatch):
     monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
     agent.repondre("نحب نقارن بين المناطق الصناعية في سوسة وصفاقس", concepts=["Lieu:Sousse", "Lieu:Sfax", "Vouloir"])
     assert recu == ["Sousse", "Sfax"]
+
+
+# --- Règles complétées après les 40 questions difficiles (branche dalila-intelligence) -----
+
+def _documents_factices(monkeypatch, recu):
+    _avec_outil_p2(monkeypatch, "rechercher_documents",
+                   lambda question_fr, question_originale=None, code_zone=None: recu.append(code_zone) or
+                   {"ok": True, "verdict": "pertinent", "passages": [ARTICLE_10]})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+
+
+def test_avantages_fiscaux_dans_les_documents(monkeypatch):
+    recu = []
+    _documents_factices(monkeypatch, recu)
+    r = agent.repondre("quels avantages fiscaux pour investir dans l'industrie", concepts=["Incitation"])
+    assert r["outils"] == ["rechercher_documents"] and recu == [None]
+
+
+def test_question_de_texte_sur_une_zone(monkeypatch):
+    recu = []
+    _documents_factices(monkeypatch, recu)
+    r = agent.repondre("est-ce que je peux revendre mon terrain a el krib", concepts=[])
+    assert r["outils"] == ["rechercher_documents"] and recu == [931803]
+
+
+def test_comparaison_en_arabizi(monkeypatch):
+    recu = []
+    monkeypatch.setitem(agent.FONCTIONS, "rechercher_zones", lambda **k: recu.append(k.get("gouvernorat")) or
+                        {"ok": True, "nombre": 0, "zones": []})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    agent.repondre("nheb nkaren bin sousse w sfax", concepts=["Lieu:Sousse", "Lieu:Sfax", "Vouloir"])
+    assert recu == ["Sousse", "Sfax"]
+
+
+def test_etages_regle_de_hauteur(monkeypatch):
+    recu = []
+    _avec_outil_p2(monkeypatch, "regles_zone", lambda code_zone, regles=None: recu.append((code_zone, regles)) or
+                   {"ok": True, "regles": [{"valeur": "Hauteur maximale 12 m", "extrait": "", "page": 20, "url_page": "u"}]})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    agent.repondre("nejjem nbni 3 etages fi el krib?", concepts=[])
+    assert recu == [(931803, ["hauteur_max"])]

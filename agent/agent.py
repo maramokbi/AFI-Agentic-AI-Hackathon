@@ -540,8 +540,16 @@ _DOMAINE = re.compile(
     r"industrial|\bplots?\b|\blands?\b|factory|grundst|industrie|gewerbe|sanayi|\barsa|fabrika|"
     r"منطق|صناع|قطع|ارض|أرض|مصنع|مشروع|لوت|9at3a|mant9a|ma3mel", re.I)
 _COMPARAISON = re.compile(r"compar|\bvs\b|versus|diff[ée]rence|\bou\b|laquelle|lequel|mieux|meilleur", re.I)
-_REGLES = re.compile(r"autoris|interdit|activit|hauteur|\bcos\b|\bcuf\b|retrait|cl[ôo]ture|r[èe]gle|construi", re.I)
+_REGLES = re.compile(r"autoris|interdit|activit|hauteur|\bcos\b|\bcuf\b|retrait|cl[ôo]ture|r[èe]gle|construi|"
+                     r"[ée]tages?|\bnbni\b|\bbni\b|tabe9|height|storeys?|floors?|نبني|البناء|بناء|طوابق|طابق|ارتفاع|علو", re.I)
+# Question de texte sur une zone (« puis-je revendre mon terrain à El Krib ? ») : ses documents, pas sa fiche
+_QUESTION_TEXTE = re.compile(
+    r"peux|puis[- ]je|peut[- ]on|est[- ]ce que|droit|revendre|c[ée]der|louer|d[ée]lai|obligation|"
+    r"can i|allowed|resell|deadline|nejjem|najjem|najem|nbi3|نجم|نقدر|يمكن|هل يمكن|بيع|آجال|أجل", re.I)
+_COMPARAISON_MOTS = re.compile(r"compar|vs|versus|nkaren|n9aren|nqaren|نقارن|قارن|مقارنة|vergleich|karşılaştır", re.I)
 _CONTACT = re.compile(r"contact|joindre|appeler|t[ée]l[ée]phone|e-?mail|\bfax\b|adresse de l.afi|un conseiller", re.I)
+_QUESTION_LIEU = re.compile(r"quelle r[ée]gion|quel(?:le)?s? gouvernorats?|\bo[ùu]\b|which region|\bwhere\b|"
+                            r"أي منطقة|أي جهة|أين|وين|\bwin\b", re.I)
 _INCITATION = re.compile(r"\b(?:incitations?|incentives?|avantages?|subventions?|primes?|exon[ée]rations?)\b", re.I)
 _PROMESSE = re.compile(r"`|\boutils?\b|patienter|je vais (?:chercher|utiliser|rechercher|consulter|vérifier)", re.I)
 NOTE_INCITATIONS = ("Zones classées « développement régional » dans les données de l'AFI. "
@@ -614,12 +622,22 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
                 if documents:
                     return documents
             return [("regles_zone", regles)]
+        if _QUESTION_TEXTE.search(message) and not re.search(r"\bprix\b|co[ûu]t|soum|سوم|سعر|price", message, re.I):
+            documents = _documents(message, zones[0])       # cahier des charges de la zone, puis la FAQ
+            if documents:
+                return documents
         outil = "lister_lots" if re.search(r"\blots?\b|parcelle", message, re.I) else "details_zone"
         return [(outil, executer_outil(outil, {"zone_id": zones[0]}))]
 
     indices = indices_de_recherche(concepts)
     criteres = {c: v for c, v in indices.items() if c != "lieux"}
     incitation = "Incitation" in (concepts or []) or bool(_INCITATION.search(message))
+    if incitation and not criteres and not indices["lieux"] and not _QUESTION_LIEU.search(message):
+        # « quels avantages fiscaux ? » : la réponse est dans les documents (consignes), pas une liste de zones ;
+        # « quelle région offre les meilleures incitations ? » garde la liste des zones de développement régional
+        documents = _documents(message)
+        if documents:
+            return documents
     if incitation:
         criteres["dev_regional"] = True
     if not (criteres or indices["lieux"] or ("Lot" in (concepts or []) and not net)):
@@ -628,7 +646,9 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     concepts_du_domaine = [c for c in concepts or [] if not c.startswith("Lieu:")
                            and c not in ("Vouloir", "Chercher", "Ou", "Combien")]
     originale = (_QUESTION.get() or {}).get("question_originale") or message   # pas la reformulation
-    if (net and not criteres and not concepts_du_domaine and len(originale.split()) > 3
+    deux_gouvernorats = len({l for l in indices["lieux"] if l in _NOMS_GOUVERNORATS}) >= 2
+    if (net and not criteres and not concepts_du_domaine and len(originale.split()) > 3 and not deux_gouvernorats
+            and not _COMPARAISON_MOTS.search(originale)
             and not _DOMAINE.search(message) and not _DOMAINE.search(originale)):
         return []   # un lieu dans une phrase sans rapport (« the weather in Tunis today ») : pas une recherche
     gouvernorats = list(dict.fromkeys(l for l in indices["lieux"] if l in _NOMS_GOUVERNORATS))
@@ -655,7 +675,7 @@ _DOCUMENTS = re.compile(
 # Mot de la question → filtre de regles_zone (vu : « hauteur max fi El Kreb » listait toutes les règles).
 _TYPES_DE_REGLES = [
     (r"autoris|interdit|activit", ["activites_autorisees", "activites_interdites"]),
-    (r"hauteur|[ée]tages?|\bhaut\b", ["hauteur_max"]),
+    (r"hauteur|[ée]tages?|\bhaut\b|tabe9|height|storeys?|floors?|طوابق|طابق|ارتفاع|علو", ["hauteur_max"]),
     (r"\bcos\b|coefficient d.occupation", ["cos"]),
     (r"\bcuf\b|coefficient d.utilisation", ["cuf"]),
     (r"retraits?|recul|limites? s[ée]paratives?", ["retrait"]),
