@@ -296,7 +296,9 @@ MOTS_DU_DOMAINE = re.compile(
 
 
 def a_domaine(concepts):
-    return any(cle(c.split(":")[0]) in DOMAINE for c in concepts)
+    """Un concept du domaine de l'AFI. Un lieu seul ne suffit pas : « the weather in Tunis
+    today » n'est pas une question pour l'AFI (le message court « Sfax ? » est traité à part)."""
+    return any(cle(c.split(":")[0]) in DOMAINE - {"lieu"} for c in concepts)
 
 
 # ------------------------------------------------------------------------ Qwen
@@ -484,7 +486,8 @@ def normaliser(texte, use_llm=True):
 
     if injection:
         perimetre = "suspect"
-    elif a_domaine(concepts) or lieux or MOTS_DU_DOMAINE.search(texte) or MOTS_DU_DOMAINE.search(question_fr or ""):
+    elif (a_domaine(concepts) or MOTS_DU_DOMAINE.search(texte) or MOTS_DU_DOMAINE.search(question_fr or "")
+          or (lieux and len(toks) <= 3)):   # « Sfax ? » oui ; « the weather in Tunis today » non
         perimetre = "afi"          # les mots du domaine suffisent : pas d'appel au modèle
     elif use_llm:
         perimetre = _perimetre_par_llm(question_fr or texte)

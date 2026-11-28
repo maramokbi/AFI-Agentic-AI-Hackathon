@@ -212,7 +212,8 @@ def _chatbot(demande: Demande) -> Reponse:
         # Le classement « hors_sujet » se trompe parfois (vu : « Compare les zones El Krib et Thyna ») :
         # on ne le suit que si le message ne contient ni concept, ni mot du domaine, ni nom de zone.
         perimetre = compris.get("perimetre")
-        hors_sujet = (perimetre == "hors_sujet" and not compris.get("concepts")
+        hors_sujet = (perimetre == "hors_sujet"
+                      and not [c for c in compris.get("concepts") or [] if not c.startswith("Lieu:")]
                       and len(question.split()) >= 3       # « Merci beaucoup » reste à l'agent
                       and not agent.dans_le_domaine(demande.message)
                       and not agent.dans_le_domaine(compris.get("question_fr") or ""))

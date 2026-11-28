@@ -173,3 +173,15 @@ def test_la_recherche_est_prechauffee_avant_le_modele(monkeypatch):
     monkeypatch.setattr(api.agent, "prechauffer", lambda: ordre.append("qwen") or True)
     api._prechauffer()
     assert ordre == ["recherche", "qwen"] and api.PRECHAUFFAGE["termine"] is True
+
+
+def test_hors_sujet_avec_un_lieu(monkeypatch):
+    """Vu : « What is the weather in Tunis today? » renvoyait les zones de Tunis."""
+    from langue import normaliser as p1
+
+    monkeypatch.setattr(p1, "_appeler_llm", lambda system, user, max_tokens=120: "NON" if max_tokens == 3 else None)
+    monkeypatch.setattr(api, "contexte_question", None)
+    monkeypatch.setattr(api.agent, "_contact", lambda: "Téléphone AFI.")
+    monkeypatch.setattr(api.agent, "repondre", lambda *a, **k: pytest.fail("l'agent ne doit pas être appelé"))
+    r = api.chatbot(api.Demande(message="What is the weather in Tunis today?", lang="fr"))
+    assert r.source == "regle" and "[[ZONE:" not in r.message

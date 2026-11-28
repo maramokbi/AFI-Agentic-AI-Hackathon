@@ -621,6 +621,11 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if not (criteres or indices["lieux"] or ("Lot" in (concepts or []) and not net)):
         # ni lieu ni critère : démarche, pièces, conditions, règle générale → les documents
         return _documents(message) if _DOCUMENTS.search(message) else []
+    concepts_du_domaine = [c for c in concepts or [] if not c.startswith("Lieu:")
+                           and c not in ("Vouloir", "Chercher", "Ou", "Combien")]
+    if (net and not criteres and not concepts_du_domaine and len(message.split()) > 3
+            and not _DOMAINE.search(message)):
+        return []   # un lieu dans une phrase sans rapport (« the weather in Tunis today ») : pas une recherche
     gouvernorats = list(dict.fromkeys(l for l in indices["lieux"] if l in _NOMS_GOUVERNORATS))
     if len(gouvernorats) >= 2:
         # « compare Sousse et Monastir », « سوسة وصفاقس » : une liste par gouvernorat
