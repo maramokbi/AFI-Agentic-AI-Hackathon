@@ -547,3 +547,14 @@ def test_taux_d_interet_hors_donnees(monkeypatch):
     r = agent.repondre("Quel taux d'intérêt la banque va-t-elle me proposer ?", concepts=["Financement"])
     assert r["outils"] == ["contact_afi"] and r["message"].startswith("L'AFI ne fixe pas les taux")
     assert "Hypothèque" not in r["message"]
+
+
+def test_deux_gouvernorats_une_liste_chacun(monkeypatch):
+    """Vu : « Comparez les zones de Sousse et de Monastir » ne cherchait que Sousse."""
+    recu = []
+    monkeypatch.setitem(agent.FONCTIONS, "rechercher_zones", lambda **k: recu.append(k.get("gouvernorat")) or
+                        {"ok": True, "nombre": 1, "zones": [{"code_zone": 1, "zone_libelle_francais": k["gouvernorat"] + " I",
+                                                              "gouvernorat": k["gouvernorat"], "prixunitaire": 30}]})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    r = agent.repondre("Comparez les zones de Sousse et de Monastir", concepts=["Lieu:Sousse", "Lieu:Monastir"])
+    assert recu == ["Sousse", "Monastir"] and "Sousse I" in r["message"] and "Monastir I" in r["message"]

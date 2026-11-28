@@ -26,7 +26,10 @@ import yaml
 
 from agent import chrono                          # durées écrites dans le journal de l'API
 from agent import outils as outils_csv            # anciens outils sur CSV (tests, secours)
+from donnees.entites import GOUVERNORATS as _GOUVERNORATS_P2
 from donnees.entites import resoudre_lieux        # résolveur de lieux commun (fautes, arabizi)
+
+_NOMS_GOUVERNORATS = {nom_fr for nom_fr, _ in _GOUVERNORATS_P2}
 
 try:
     from donnees import outils_agent as outils    # outils de P2 sur la base PostgreSQL
@@ -618,6 +621,12 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if not (criteres or indices["lieux"] or ("Lot" in (concepts or []) and not net)):
         # ni lieu ni critère : démarche, pièces, conditions, règle générale → les documents
         return _documents(message) if _DOCUMENTS.search(message) else []
+    gouvernorats = list(dict.fromkeys(l for l in indices["lieux"] if l in _NOMS_GOUVERNORATS))
+    if len(gouvernorats) >= 2:
+        # « compare Sousse et Monastir », « سوسة وصفاقس » : une liste par gouvernorat
+        # (vu : seul le premier était cherché)
+        return [("rechercher_zones", executer_outil("rechercher_zones", criteres | {"gouvernorat": g}))
+                for g in gouvernorats[:4]]
     for lieu in indices["lieux"] or [None]:          # P1 donne parfois deux écritures du même lieu
         resultat = executer_outil("rechercher_zones", criteres | ({"gouvernorat": lieu} if lieu else {}))
         if resultat.get("ok"):
