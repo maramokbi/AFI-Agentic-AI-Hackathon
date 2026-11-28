@@ -46,7 +46,7 @@ def langue_de_la_reponse(texte: str) -> str:
 
 def langue_attendue(question: dict) -> set[str]:
     if question["lang"] in ("tn", "dz", "ly"):
-        return {"ar", question["lang"]} if question.get("ecriture") == "arabe" else {"tn"}
+        return {"ar", question["lang"]}          # lettres arabes, même pour une question en arabizi
     return {question["lang"]}
 
 

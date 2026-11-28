@@ -6,9 +6,9 @@
 1. avant la traduction, chaque balise [[...]] et chaque nombre devient un repère (⟦B1⟧, ⟦N1⟧) ;
 2. Qwen traduit le texte, sans voir ni les balises ni les nombres ;
 3. les balises et les nombres sont remis à leur place ;
-4. si la question était en arabizi, la réponse est en arabizi : seulement quand un modèle
+4. si la question était en arabizi, la réponse est en arabizi seulement quand un modèle
    de dialecte est réglé dans config.yaml (redaction.modele_dialecte), car qwen2.5:7b
-   n'écrit pas un tunisien lisible. Voir langue_de_redaction().
+   n'écrit pas un tunisien lisible ; sinon elle est en lettres arabes. Voir langue_de_redaction().
 
 Tunisien sans modèle de dialecte : les phrases fixes de Dalila sont remplacées par leur
 version de langue/phrases_tn.csv (lettres arabes ou arabizi), sans appel à un modèle.
@@ -83,7 +83,11 @@ def phrases_langue(masque: str, lang: str) -> tuple[str, list[int]]:
                 lignes[i] = texte + suite
                 break
         else:
-            if _mots(nue):                       # des mots français restent sur la ligne
+            # des mots français restent sur la ligne (une ligne déjà en lettres arabes, avec
+            # seulement un nom de lieu en lettres latines, n'est pas à traduire)
+            sans = _REPERE.sub("", _BALISE.sub("", nue))
+            latines = sum(1 for c in sans if c.isalpha() and c.isascii() or c in "éèêàùçôîâûœÉÈÀ")
+            if latines and latines > sum(1 for c in sans if "\u0600" <= c <= "\u06ff"):
                 libres.append(i)
     return "\n".join(lignes), libres
 
@@ -263,14 +267,15 @@ def langue_de_redaction(lang: str, ecriture: str) -> str | None:
     dialecte du visiteur, et dans son écriture (lettres arabes ou arabizi).
 
     Sans modèle de dialecte : essai du 27/11, le tunisien de qwen2.5:7b est inutilisable
-    (arabizi illisible, « m² » changé en « m3 », phrases vidées de leurs mots). Alors :
-    - dialecte écrit en lettres arabes → réponse en arabe standard ;
-    - dialecte écrit en arabizi → réponse en français (que lit un visiteur qui écrit en arabizi).
+    (arabizi illisible, « m² » changé en « m3 », phrases vidées de leurs mots). Alors le
+    dialecte, en lettres arabes comme en arabizi, reçoit une réponse en lettres arabes :
+    phrases types tunisiennes quand elles existent, arabe standard pour le reste
+    (choix du 28/11 : jamais de réponse en français à une question en dialecte).
     """
     if lang in DIALECTES:
         if modele_dialecte():
             return lang
-        return "ar" if ecriture == "arabe" else None
+        return "ar"
     return lang if lang in LANGUES else None
 
 
@@ -310,6 +315,8 @@ def phrases_types(masque: str, ecriture: str) -> tuple[str, int]:
             if trouve:
                 texte = versions[colonne - 1]
                 for nom, valeur in trouve.groupdict().items():
+                    if nom == "x" and colonne == 1:
+                        valeur = GOUVERNORATS_AR.get(valeur, valeur)   # « (Sfax) » → « (صفاقس) »
                     texte = texte.replace("{x}" if nom == "x" else "{" + nom[1:] + "}", valeur)
                 lignes[i] = texte
                 remplacees += 1
@@ -342,14 +349,9 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
     if not (message_fr or "").strip():
         return message_fr
 
-    # Tunisien sans modèle de dialecte : phrases types relues à la main, aucun appel à un modèle.
-    if lang == "tn" and not modele_dialecte():
-        masque, reperes = proteger(message_fr)
-        texte, remplacees = phrases_types(masque, ecriture)
-        if remplacees and sorted(_REPERE.findall(texte)) == sorted(reperes):
-            return restaurer(texte, reperes)
-        if ecriture != "arabe":
-            return message_fr   # arabizi sans phrase type : la réponse reste en français
+    # Dialecte sans modèle de dialecte : réponse en lettres arabes, même à une question en arabizi.
+    if lang in DIALECTES and not modele_dialecte():
+        ecriture = "arabe"
 
     cible = langue_de_redaction(lang, ecriture)
     if cible is None:
@@ -366,7 +368,10 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
     arabizi = ecriture_cible == "arabizi"
 
     if cible in LANGUES:
+        # 0. tunisien : phrases types en lettres arabes (langue/phrases_tn.csv) ;
         # 1. phrases fixes : tableau ; 2. texte libre restant : modèle (avec cache) ou français.
+        if lang == "tn":
+            masque, _ = phrases_types(masque, "arabe")
         texte, libres = phrases_langue(masque, cible)
         lignes = texte.split("\n")
         if libres:

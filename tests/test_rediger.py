@@ -135,20 +135,20 @@ def test_les_gabarits_de_l_agent_ont_leur_phrase_tunisienne():
             resultat = r.rediger(message, "tn", ecriture)
             for mot_francais in ("Aucun", "disponible", "plus grand", "Prix", "Surface", "trouvé", "autre(s)"):
                 assert mot_francais not in resultat, (mot_francais, resultat)
-            assert sorted(r._BALISE.findall(resultat)) == sorted(r._BALISE.findall(message))
+            # mêmes balises ; seuls les libellés des boutons sont traduits (en arabe)
+            assert sorted(r._BALISE.findall(resultat)) == sorted(r._BALISE.findall(r.traduire_choix(message, "ar")))
 
 
 def test_reponse_de_demo_en_tunisien():
     message = ("Aucune zone ne correspond à ces critères.\n"
                "Le plus grand lot disponible fait 2909 m², dans la zone [[ZONE:931011:MENZEL CHEKIR]].\n"
                "15 autre(s) lot(s) : disponibilité à confirmer auprès de l'AFI.\n[[CHOIX:Contacter l'AFI]]")
-    arabizi = r.rediger(message, "tn", "arabizi")
-    assert arabizi == ("ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n"
-                       "akber 9at3a mawjouda fiha 2909 m², fi mant9et [[ZONE:931011:MENZEL CHEKIR]].\n"
-                       "famma 15 9at3at okhrin, lazem tet2aked men tawaforhom m3a l'AFI.\n[[CHOIX:Contacter l'AFI]]")
     arabe = r.rediger(message, "tn", "arabe")
     assert "2909 m²" in arabe and "15" in arabe and "[[ZONE:931011:MENZEL CHEKIR]]" in arabe
-    assert "أكبر قطعة" in arabe and r.identiques(message, arabe)
+    assert arabe.startswith("ما لقيتش حتى منطقة") and "أكبر قطعة" in arabe
+    assert r.identiques(r.traduire_choix(message, "ar"), arabe)
+    # Choix du 28/11 : une question en arabizi reçoit la même réponse, en lettres arabes.
+    assert r.rediger(message, "tn", "arabizi") == arabe
 
 
 def test_phrase_libre_en_francais_retiree_quand_le_tunisien_suffit():
@@ -156,21 +156,23 @@ def test_phrase_libre_en_francais_retiree_quand_le_tunisien_suffit():
     message = ("Désolé, il n'y a pas de lots disponibles à Sfax pour le moment.\n\n"
                "Aucune zone ne correspond à ces critères.\n[[CHOIX:Contacter l'AFI]]")
     assert r.rediger(message, "tn", "arabizi") == (
-        "ma l9itech 7atta mant9a tetmecha m3a echourout hedhi.\n[[CHOIX:Contacter l'AFI]]")
+        "ما لقيتش حتى منطقة تتماشى مع الشروط هاذي.\n[[CHOIX:الاتصال بالوكالة العقارية الصناعية]]")
 
 
-def test_fiche_sans_phrase_type_reste_entiere():
-    """Une fiche de service n'a pas de phrase type : rien n'est retiré, elle reste en français."""
+def test_fiche_sans_phrase_type_reste_entiere(monkeypatch):
+    """Texte libre sans phrase type ni modèle : rien n'est retiré (il reste en français)."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: None)
     fiche = "Pour obtenir une attestation, déposez une demande au siège.\nSource : chatbot_connaissances:23"
-    assert r.rediger(fiche, "tn", "arabizi") == fiche
+    assert r.rediger(fiche, "tn", "arabizi") == (
+        "Pour obtenir une attestation, déposez une demande au siège.\nالمصدر : chatbot_connaissances:23")
 
 
 def test_introduction_libre_d_une_liste():
     message = ("Voici les zones disponibles à Sfax :\n- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²\n"
                "- [[ZONE:931006:THYNA]] (Sfax) : prix non renseigné\n[[CHOIX:Voir les lots]]")
     resultat = r.rediger(message, "tn", "arabizi")
-    assert resultat.startswith("hedhom enatayej elli l9ithom :\n- [[ZONE:931009:EL MAHRES]] (Sfax) : 35 DT/m²")
-    assert "essoum mouch m7added" in resultat
+    assert resultat.startswith("هاذم النتائج اللي لقيتهم :\n- [[ZONE:931009:EL MAHRES]] (صفاقس) : 35 DT/m²")
+    assert "(صفاقس) : السوم موش محدد" in resultat and "Sfax" not in resultat
 
 
 @pytest.mark.parametrize("lang, ecriture", [("en", "latin"), ("ar", "arabe"), ("dz", "arabe"),
@@ -189,8 +191,8 @@ def test_langue_de_redaction():
     assert r.langue_de_redaction("en", "latin") == "en"
     assert r.langue_de_redaction("fr", "latin") is None
     assert r.langue_de_redaction("tn", "arabe") == "ar"      # dialecte en lettres arabes → arabe standard
-    assert r.langue_de_redaction("tn", "arabizi") is None    # arabizi → réponse en français
-    assert r.langue_de_redaction("dz", "latin") is None
+    assert r.langue_de_redaction("tn", "arabizi") == "ar"    # arabizi → lettres arabes (choix du 28/11)
+    assert r.langue_de_redaction("dz", "latin") == "ar"
 
 
 def test_traduction_videe_de_son_texte_rejetee(monkeypatch):
@@ -261,13 +263,13 @@ def test_un_nombre_ajoute_rejette_la_traduction(monkeypatch):
     assert r.rediger(REPONSES[5], "en", "latin") == REPONSES[5]
 
 
-def test_question_en_arabizi_reponse_en_francais(monkeypatch):
-    """Qwen n'écrit pas un arabizi lisible : on ne lui demande pas, la réponse reste en français."""
+def test_question_en_arabizi_reponse_en_lettres_arabes(monkeypatch):
+    """Qwen n'écrit pas un arabizi lisible : on ne lui demande jamais d'arabizi, seulement de l'arabe."""
     appels = []
-    monkeypatch.setattr(r, "_traduire", lambda *a: appels.append(a) or "charabia")
-    message = "Prix : 35 DT/m² dans [[ZONE:931803:El Krib]]."
-    assert r.rediger(message, "tn", "arabizi") == message
-    assert appels == []
+    monkeypatch.setattr(r, "_traduire", lambda texte, lang, ecriture: appels.append((lang, ecriture)) or None)
+    r.rediger("Prix : 35 DT/m² dans [[ZONE:931803:El Krib]].", "tn", "arabizi")
+    assert appels == [("ar", "arabe")]
+    assert r.rediger("- Prix : 35 DT/m²", "dz", "arabizi") == "- السعر : 35 DT/m²"
 
 
 def test_fiche_de_service_traduite_sans_modele(monkeypatch):
