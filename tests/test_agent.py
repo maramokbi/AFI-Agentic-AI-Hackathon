@@ -570,3 +570,13 @@ def test_mode_degrade_seulement_avec_un_passage_sur(monkeypatch):
     monkeypatch.setattr(agent, "rechercher", lambda q, k=5: [dict(ARTICLE_10, verdict="pertinent")])
     r = agent.repondre("Que pensez-vous de mon projet ?")
     assert r["source"] == "faq" and "Article 10 Hauteur (p. 39)" in r["message"] and "[[PDF:" in r["message"]
+
+
+def test_comparaison_en_arabe_sans_mot_francais(monkeypatch):
+    """Vu : « نحب نقارن بين المناطق الصناعية في سوسة وصفاقس » finissait en mode dégradé."""
+    recu = []
+    monkeypatch.setitem(agent.FONCTIONS, "rechercher_zones", lambda **k: recu.append(k.get("gouvernorat")) or
+                        {"ok": True, "nombre": 0, "zones": []})
+    monkeypatch.setattr(agent, "reglages_agent", lambda: {"filets_d_abord": True, "reponse_directe": True})
+    agent.repondre("نحب نقارن بين المناطق الصناعية في سوسة وصفاقس", concepts=["Lieu:Sousse", "Lieu:Sfax", "Vouloir"])
+    assert recu == ["Sousse", "Sfax"]

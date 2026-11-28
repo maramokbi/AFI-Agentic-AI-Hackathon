@@ -57,6 +57,7 @@ def test_nom_de_zone_sans_son_gouvernorat_et_nom_long():
     # vus le 28/11 sur tests/questions.jsonl
     "ما هي الوثائق المطلوبة؟", "ما هي أقرب المناطق الصناعية إلى ميناء؟", "Meine Bank verlangt ein Dokument",
     "bir arsa arıyorum", "chnowa el wtha2e9 el matlouba bech nechri 9at3a", "3andi projet sardine",
+    "n7eb 9at3a 3000 m2 9rib mel port",
 ])
 def test_aucun_lieu_invente(texte):
     """Vu : « hauteur » pris pour la zone « Mateur », « aéroport » pour « Ariana Aéroport »."""

@@ -535,7 +535,10 @@ def zones_citees(texte: str) -> list[int]:
 _DOMAINE = re.compile(
     r"\bzones?\b|\blots?\b|terrain|parcelle|\bprix\b|surface|superficie|\bafi\b|industri|gouvernorat|"
     r"compar|incitation|incentive|investi|hectare|m²|\bm2\b|cahier des charges|"
-    r"\bchers?\b|\bch[èe]res?\b|co[ûu]t|tarif|achat|acheter|usine|implant", re.I)
+    r"\bchers?\b|\bch[èe]res?\b|co[ûu]t|tarif|achat|acheter|usine|implant|"
+    # mêmes idées dans les autres langues du cahier des charges
+    r"industrial|\bplots?\b|\blands?\b|factory|grundst|industrie|gewerbe|sanayi|\barsa|fabrika|"
+    r"منطق|صناع|قطع|ارض|أرض|مصنع|مشروع|لوت|9at3a|mant9a|ma3mel", re.I)
 _COMPARAISON = re.compile(r"compar|\bvs\b|versus|diff[ée]rence|\bou\b|laquelle|lequel|mieux|meilleur", re.I)
 _REGLES = re.compile(r"autoris|interdit|activit|hauteur|\bcos\b|\bcuf\b|retrait|cl[ôo]ture|r[èe]gle|construi", re.I)
 _CONTACT = re.compile(r"contact|joindre|appeler|t[ée]l[ée]phone|e-?mail|\bfax\b|adresse de l.afi|un conseiller", re.I)
@@ -575,7 +578,7 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
     if _HORS_DONNEES.search(message):
         # taux d'une banque, montant d'un prêt : l'AFI n'a pas cette information
         return [("contact_afi", executer_outil("contact_afi", {}) | {"_note": NOTE_HORS_DONNEES})]
-    par_concept = _service_des_concepts(concepts) if not _SERVICE_INDICES.search(message) else None
+    par_concept = _service_des_concepts(concepts)   # avant les mots français : plus précis
     if par_concept == "":                       # « ما هي الوثائق المطلوبة؟ » : trop vague
         return [("service_afi", {"ok": False, "erreur": "Service à préciser par le visiteur.", "choix_services": True})]
     if par_concept:
@@ -624,8 +627,9 @@ def filets(message: str, concepts: Optional[list[str]] = None, net: bool = False
         return _documents(message) if _DOCUMENTS.search(message) else []
     concepts_du_domaine = [c for c in concepts or [] if not c.startswith("Lieu:")
                            and c not in ("Vouloir", "Chercher", "Ou", "Combien")]
-    if (net and not criteres and not concepts_du_domaine and len(message.split()) > 3
-            and not _DOMAINE.search(message)):
+    originale = (_QUESTION.get() or {}).get("question_originale") or message   # pas la reformulation
+    if (net and not criteres and not concepts_du_domaine and len(originale.split()) > 3
+            and not _DOMAINE.search(message) and not _DOMAINE.search(originale)):
         return []   # un lieu dans une phrase sans rapport (« the weather in Tunis today ») : pas une recherche
     gouvernorats = list(dict.fromkeys(l for l in indices["lieux"] if l in _NOMS_GOUVERNORATS))
     if len(gouvernorats) >= 2:

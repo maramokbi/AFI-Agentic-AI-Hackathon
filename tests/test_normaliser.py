@@ -75,3 +75,10 @@ def test_question_etrangere_seulement_traduite(sans_modele_ni_base):
 def test_le_modele_reste_le_dernier_recours(sans_modele_ni_base):
     normaliser("Quelle est la capitale de la France ?")
     assert len(sans_modele_ni_base) == 1             # seulement le contrôle du périmètre
+
+
+def test_surface_en_lettres_arabes_et_incitations():
+    c = normaliser("نحب قطعة 3000 م2 في صفاقس")
+    assert "Surface:3000" in c["concepts"] and "Lieu:Sfax" in c["concepts"]
+    assert "Incitation" in normaliser("شنوة الدعم اللي تعطيه الدولة للمستثمرين")["concepts"]
+    assert not [c for c in normaliser("n7eb 9at3a 9rib mel port")["concepts"] if c.startswith("Lieu:")]

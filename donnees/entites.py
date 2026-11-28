@@ -81,6 +81,7 @@ VIDES = {
     "barcha", "win", "mte3", "bech", "9adech", "9addech", "soum", "wraq", "kifech", "3andi", "tawa",
     "matlouba", "matloub", "matloubin", "wtha2e9", "wara9a", "wra9", "nechri", "nichri", "talbetli",
     "na3touni", "banka", "9ard", "projet", "sardine", "chnoua", "nheb",
+    "9rib", "qrib", "9rayeb", "grib",          # « près de » : vu « 9rib mel port » pris pour El Krib
 }
 _TASHKEEL = re.compile("[ً-ْـ]")
 _MOT = re.compile(r"\w+", re.UNICODE)

@@ -259,7 +259,7 @@ def reperer_concepts(lex, toks_orig, toks_conv):
 
 
 _SURFACE = re.compile(
-    r"(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(?:m2|m²|m\^2|m\s*2|metres?|mètres?|متر|sqm)",
+    r"(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(?:m2|m²|m\^2|m\s*2|metres?|mètres?|متر|م\s*2|م²|sqm)",
     re.I)
 
 
