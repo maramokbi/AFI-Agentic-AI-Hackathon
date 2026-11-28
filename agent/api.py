@@ -49,10 +49,13 @@ except ImportError:
         return {"lang": None, "ecriture": "latin", "question_fr": texte, "concepts": []}
 
 try:
-    from langue.rediger import rediger                # P1, tâche T1
+    from langue.rediger import choix_en_francais, rediger   # P1, tâche T1
     REDIGER_SIMULE = False
 except ImportError:
     REDIGER_SIMULE = True
+
+    def choix_en_francais(message: str) -> tuple[str, Optional[str]]:
+        return message, None
 
     def rediger(message_fr: str, lang: str, ecriture: str) -> str:
         """Simulation : la réponse reste en français."""
@@ -191,6 +194,12 @@ def _chatbot(demande: Demande) -> Reponse:
     """
     historique = [{"role": h.role, "content": h.content} for h in demande.history]
 
+    # Bouton traduit (« Contact the AFI ») : l'agent reçoit le libellé français, la réponse
+    # garde la langue du bouton.
+    libelle_fr, lang_bouton = choix_en_francais(demande.message)
+    if lang_bouton:
+        demande = demande.model_copy(update={"message": libelle_fr})
+
     # « et gaseline ? » après « des zones à Bizerte ? » : la question complète est reconstruite.
     question = question_de_suite(demande.message, historique) or demande.message
 
@@ -224,9 +233,9 @@ def _chatbot(demande: Demande) -> Reponse:
         else:
             resultat = _demander_a_l_agent(demande, compris, historique)
 
-    lang = compris.get("lang") or demande.lang
+    lang, ecriture = langue_de_la_reponse(compris, historique, lang_bouton, demande.lang)
     with chrono.mesurer("rediger"):
-        message = rediger(resultat["message"], lang, compris.get("ecriture", "latin"))
+        message = rediger(resultat["message"], lang, ecriture)
     return Reponse(
         message=message,
         log_id=next(_numero_journal),
@@ -234,6 +243,25 @@ def _chatbot(demande: Demande) -> Reponse:
         action=resultat["action"],
         lang=lang,
     )
+
+
+def langue_de_la_reponse(compris: dict, historique: list[dict], lang_bouton: Optional[str],
+                         lang_page: str) -> tuple[str, str]:
+    """(langue, écriture) de la réponse : celle de la question du visiteur.
+
+    Bouton traduit cliqué : sa langue. Question sans mot propre à une langue (« Sfax ? ») : la
+    langue de la dernière question de la conversation qui en avait une. Sinon, langue de la page.
+    """
+    if lang_bouton:
+        return lang_bouton, "arabe" if lang_bouton == "ar" else "latin"
+    if compris.get("lang_sure", True) or not historique:
+        return compris.get("lang") or lang_page, compris.get("ecriture", "latin")
+    for h in reversed(historique):
+        if h.get("role") == "user" and (h.get("content") or "").strip():
+            avant = normaliser(h["content"], use_llm=False)
+            if avant.get("lang_sure"):
+                return avant.get("lang") or lang_page, avant.get("ecriture", "latin")
+    return compris.get("lang") or lang_page, compris.get("ecriture", "latin")
 
 
 def _demander_a_l_agent(demande: Demande, compris: dict, historique: list[dict],

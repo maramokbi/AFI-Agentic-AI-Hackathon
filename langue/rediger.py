@@ -20,13 +20,135 @@ rejetée et la réponse reste en français. Un chiffre faux est pire qu'une lang
 """
 
 import csv
+import json
 import re
+import threading
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+# --- Phrases fixes de Dalila en anglais, arabe, allemand et turc : langue/phrases.csv -------------
+
+# Gouvernorats écrits en lettres arabes dans une réponse en arabe (« (Sfax) » → « (صفاقس) »).
+GOUVERNORATS_AR = {
+    "Tunis": "تونس", "Ariana": "أريانة", "Ben Arous": "بن عروس", "Manouba": "منوبة", "Béja": "باجة",
+    "Bizerte": "بنزرت", "Gabès": "قابس", "Gafsa": "قفصة", "Jendouba": "جندوبة", "Kairouan": "القيروان",
+    "Kasserine": "القصرين", "Kébili": "قبلي", "Le Kef": "الكاف", "Mahdia": "المهدية", "Médenine": "مدنين",
+    "Monastir": "المنستير", "Nabeul": "نابل", "Sidi Bouzid": "سيدي بوزيد", "Siliana": "سليانة",
+    "Sfax": "صفاقس", "Sousse": "سوسة", "Tataouine": "تطاوين", "Tozeur": "توزر", "Zaghouan": "زغوان",
+}
+
+
+@lru_cache
+def _phrases_langues() -> list[tuple[re.Pattern, dict[str, str]]]:
+    """[(motif français, {langue: phrase})] ; {1} repère, {x} texte recopié, {g} gouvernorat."""
+    motifs = []
+    with open(Path(__file__).with_name("phrases.csv"), encoding="utf-8", newline="") as f:
+        for ligne in csv.DictReader(f):
+            motif = re.escape(ligne["fr"])
+            motif = re.sub(r"\\\{(\d)\\\}", lambda m: f"(?P<r{m.group(1)}>⟦[BN]\\d+⟧)", motif)
+            motif = motif.replace(r"\{x\}", "(?P<x>.+?)").replace(r"\{g\}", "(?P<g>[^()⟦⟧]+?)")
+            motifs.append((re.compile(motif), {l: ligne[l] for l in LANGUES}))
+    return motifs
+
+
+def phrases_langue(masque: str, lang: str) -> tuple[str, list[int]]:
+    """Remplace, ligne par ligne, les phrases fixes de Dalila par leur version dans la langue.
+
+    Instantané et sûr (vu le 28/11 : Qwen met 15 à 50 s par réponse et laisse souvent du français).
+    Renvoie (texte, numéros des lignes encore en français : texte libre à traduire par le modèle).
+    """
+    lignes = masque.split("\n")
+    libres = []
+    for i, ligne in enumerate(lignes):
+        nue = ligne.strip()
+        # Une phrase suivie de boutons sur la même ligne (« Aucune zone… ⟦B1⟧ ») : on essaie aussi
+        # la phrase seule, les boutons étant recopiés à la fin.
+        coeur = re.sub(r"(?:\s*⟦B\d+⟧)+$", "", nue)
+        essais = [(nue, "")] + ([(coeur, nue[len(coeur):])] if coeur != nue else [])
+        for motif, versions in _phrases_langues():
+            trouve, suite = next(((m, s) for t, s in essais if (m := motif.fullmatch(t))), (None, ""))
+            if trouve:
+                texte = versions[lang]
+                for nom, valeur in trouve.groupdict().items():
+                    if nom == "g":
+                        valeur = GOUVERNORATS_AR.get(valeur, valeur) if lang == "ar" else valeur
+                    texte = texte.replace("{" + (nom if nom in ("x", "g") else nom[1:]) + "}", valeur)
+                lignes[i] = texte + suite
+                break
+        else:
+            if _mots(nue):                       # des mots français restent sur la ligne
+                libres.append(i)
+    return "\n".join(lignes), libres
+
+
+@lru_cache
+def _choix() -> dict[str, dict[str, str]]:
+    """{libellé français d'un bouton [[CHOIX:…]]: {langue: libellé}} (langue/choix.csv)."""
+    with open(Path(__file__).with_name("choix.csv"), encoding="utf-8", newline="") as f:
+        return {l["fr"]: {c: l[c] for c in LANGUES} for l in csv.DictReader(f)}
+
+
+def traduire_choix(texte: str, lang: str) -> str:
+    """Libellés des boutons dans la langue du visiteur (« Contacter l'AFI » → « Contact the AFI »)."""
+    return re.sub(r"\[\[CHOIX:([^\]]+)\]\]",
+                  lambda m: f"[[CHOIX:{_choix().get(m.group(1), {}).get(lang) or m.group(1)}]]", texte)
+
+
+def choix_en_francais(message: str) -> tuple[str, str | None]:
+    """Le visiteur a cliqué un bouton traduit : (libellé français que l'agent connaît, langue du bouton).
+    (message, None) si ce n'est pas un bouton traduit."""
+    nu = (message or "").strip()
+    for fr, versions in _choix().items():
+        for lang, libelle in versions.items():
+            if nu == libelle:
+                return fr, lang
+    return message, None
+
+
+def _cache() -> dict:
+    try:
+        return json.loads(CACHE_TRADUCTIONS.read_text(encoding="utf-8"))
+    except Exception:  # fichier absent ou abîmé : on repart de zéro
+        return {}
+
+
+def _traduire_libre(bloc: str, lang: str, ecriture: str) -> str | None:
+    """Texte libre traduit par le modèle, une seule fois par langue (cache sur disque)."""
+    cle = f"{lang}\n{bloc}"
+    deja = _cache().get(cle)
+    if deja:
+        return deja
+    traduction = _traduire(bloc, lang, ecriture)
+    if traduction and _traduction_valide(bloc, traduction, ecriture == "arabizi"):
+        with _VERROU_CACHE:
+            cache = _cache()
+            cache[cle] = traduction
+            try:
+                CACHE_TRADUCTIONS.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
+            except OSError:
+                pass   # disque plein ou dossier en lecture seule : la traduction sert quand même
+        return traduction
+    return None
+
+
+def _traduction_valide(masque: str, traduction: str, arabizi: bool) -> bool:
+    """Contrôles de sécurité : repères identiques, aucun nombre ajouté, mêmes unités, texte non vidé."""
+    if sorted(_REPERE.findall(traduction)) != sorted(_REPERE.findall(masque)):
+        return False
+    if (_NOMBRE_ISOLE if arabizi else _NOMBRE).search(_REPERE.sub(" ", traduction)):
+        return False
+    if Counter(c for c in masque if c in "²³") != Counter(c for c in traduction if c in "²³"):
+        return False
+    return _mots(traduction) >= 0.4 * _mots(masque)
+
+
 RACINE = Path(__file__).resolve().parent.parent
 DELAI_S = 60
+# Traductions déjà faites par le modèle (texte libre seulement) : une fiche n'est traduite qu'une
+# fois par langue. Fichier local, hors Git (voir .gitignore).
+CACHE_TRADUCTIONS = Path(__file__).with_name("traductions_cache.json")
+_VERROU_CACHE = threading.Lock()
 
 LANGUES = {
     "en": "anglais",
@@ -236,6 +358,22 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
     else:
         ecriture_cible = "arabe" if cible == "ar" else "latin"
     arabizi = ecriture_cible == "arabizi"
+
+    if cible in LANGUES:
+        # 1. phrases fixes : tableau ; 2. texte libre restant : modèle (avec cache) ou français.
+        texte, libres = phrases_langue(masque, cible)
+        lignes = texte.split("\n")
+        if libres:
+            bloc = "\n".join(lignes[i] for i in libres)
+            traduit = _traduire_libre(bloc, cible, ecriture_cible)
+            if traduit and traduit.count("\n") == bloc.count("\n"):
+                for i, ligne in zip(libres, traduit.split("\n")):
+                    lignes[i] = ligne
+        texte = "\n".join(lignes)
+        if sorted(_REPERE.findall(texte)) != sorted(reperes):
+            return message_fr
+        resultat = restaurer(texte, reperes)
+        return traduire_choix(resultat, cible) if identiques(message_fr, resultat) else message_fr
 
     traduction = _traduire(masque, cible, ecriture_cible)
     if not traduction:

@@ -459,6 +459,9 @@ def normaliser(texte, use_llm=True):
     ecriture = detecter_ecriture(texte)
     llm = use_llm
     lang = detecter_langue(texte, ecriture, toks, llm)
+    # Langue sûre : écriture arabe ou arabizi, ou au moins un mot propre à une langue.
+    # Sinon (« Sfax ? », « 3000 m2 »), l'API reprend la langue de la conversation.
+    lang_sure = ecriture != "latin" or max(_scores_langue(texte, ecriture, toks).values()) > 0
 
     texte_conv = arabizi_vers_arabe(texte) if ecriture == "arabizi" else texte
     toks_conv = tokens(texte_conv)
@@ -496,4 +499,4 @@ def normaliser(texte, use_llm=True):
 
     return {"lang": lang, "ecriture": ecriture, "question_fr": question_fr,
             "concepts": concepts, "perimetre": perimetre,
-            "injection": injection, "lieux": lieux}
+            "injection": injection, "lieux": lieux, "lang_sure": lang_sure}

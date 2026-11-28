@@ -38,3 +38,4 @@ tmp/
 *.log
 *.backup
 *.bak
+langue/traductions_cache.json

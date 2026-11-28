@@ -183,5 +183,28 @@ def test_hors_sujet_avec_un_lieu(monkeypatch):
     monkeypatch.setattr(api, "contexte_question", None)
     monkeypatch.setattr(api.agent, "_contact", lambda: "Téléphone AFI.")
     monkeypatch.setattr(api.agent, "repondre", lambda *a, **k: pytest.fail("l'agent ne doit pas être appelé"))
+    monkeypatch.setattr(api, "rediger", lambda message_fr, lang, ecriture: message_fr)   # pas de vrai modèle
     r = api.chatbot(api.Demande(message="What is the weather in Tunis today?", lang="fr"))
     assert r.source == "regle" and "[[ZONE:" not in r.message
+
+
+
+def test_la_reponse_suit_la_langue_de_la_question(faux_agent, monkeypatch):
+    """Bouton traduit : sa langue ; « Sfax ? » : la langue de la question précédente."""
+    from langue.normaliser import normaliser as vrai_normaliser
+
+    recu = []
+    monkeypatch.setattr(api, "normaliser", vrai_normaliser)
+    monkeypatch.setattr(api, "rediger", lambda message_fr, lang, ecriture: recu.append((lang, ecriture)) or message_fr)
+    monkeypatch.setattr(api.agent, "reponse_par_les_outils", lambda message, concepts=None: {
+        "message": "ok", "source": "sql", "action": None, "outils": []})
+
+    api.chatbot(api.Demande(message="Contact the AFI", lang="fr"))
+    assert faux_agent == {} and recu[-1] == ("en", "latin")
+
+    historique = [{"role": "user", "content": "Which zones do you have in Bizerte?"}, {"role": "assistant", "content": "..."}]
+    api.chatbot(api.Demande(message="Sfax ?", lang="fr", history=historique))
+    assert recu[-1] == ("en", "latin")
+
+    api.chatbot(api.Demande(message="عرض القطع", lang="fr"))
+    assert recu[-1] == ("ar", "arabe")

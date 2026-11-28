@@ -177,10 +177,12 @@ def test_introduction_libre_d_une_liste():
                                             ("de", "latin"), ("tr", "latin")])
 def test_balises_et_nombres_identiques_sur_20_reponses(qwen, lang, ecriture):
     assert len(REPONSES) == 20
+    cible = r.langue_de_redaction(lang, ecriture)
     for texte in REPONSES:
         resultat = r.rediger(texte, lang, ecriture)
-        assert resultat.startswith("TR ")                 # la traduction a bien été gardée
-        assert r.identiques(texte, resultat)
+        assert resultat != texte                          # la traduction a bien été gardée
+        # mêmes balises et nombres ; seuls les libellés des boutons sont traduits
+        assert r.identiques(r.traduire_choix(texte, cible), resultat)
 
 
 def test_langue_de_redaction():
@@ -194,13 +196,14 @@ def test_langue_de_redaction():
 def test_traduction_videe_de_son_texte_rejetee(monkeypatch):
     """Vu avec le vrai Qwen : il rend les repères sans aucun mot."""
     monkeypatch.setattr(r, "_traduire", lambda t, *a: "\n".join(r._REPERE.findall(t)))
-    assert r.rediger(REPONSES[2], "en", "latin") == REPONSES[2]
+    assert r.rediger(REPONSES[10], "en", "latin") == REPONSES[10]
 
 
 def test_unite_modifiee_rejetee(monkeypatch):
     """Vu avec le vrai Qwen : « m² » devenu « m3 »."""
     monkeypatch.setattr(r, "_traduire", lambda t, *a: t.replace("m²", "m3"))
-    assert r.rediger(REPONSES[2], "en", "latin") == REPONSES[2]
+    texte = "La zone fait 120 m² de bureaux."
+    assert r.rediger(texte, "en", "latin") == texte
 
 
 def test_le_francais_n_est_pas_traduit(qwen):
@@ -209,12 +212,43 @@ def test_le_francais_n_est_pas_traduit(qwen):
 
 def test_qwen_indisponible_reponse_en_francais(monkeypatch):
     monkeypatch.setattr(r, "_traduire", lambda *a: None)
-    assert r.rediger(REPONSES[1], "en", "latin") == REPONSES[1]
+    assert r.rediger(REPONSES[9], "en", "latin") == REPONSES[9]     # texte libre : reste en français
+
+
+def test_sans_qwen_les_phrases_fixes_sont_traduites(monkeypatch):
+    """Vu le 28/11 : Qwen met 15 à 50 s par réponse et laisse souvent du français."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: None)
+    assert r.rediger(REPONSES[1], "en", "latin") == (
+        "- [[ZONE:931009:EL MAHRES]] (Sfax): 35 DT/m²\n- [[ZONE:931006:THYNA]] (Sfax): 100 DT/m²\n"
+        "[[CHOIX:See the lots]]")
+    arabe = r.rediger(REPONSES[7], "ar", "arabe")
+    assert arabe == "لا توجد منطقة تستجيب لهذه المعايير. [[CHOIX:الاتصال بالوكالة العقارية الصناعية]]"
+    assert r.rediger(REPONSES[2], "de", "latin").startswith("Das größte verfügbare Grundstück hat 2909 m²")
+    assert "(صفاقس)" in r.rediger(REPONSES[1], "ar", "arabe")      # gouvernorat en lettres arabes
+
+
+def test_bouton_traduit_rendu_en_francais():
+    assert r.choix_en_francais("Contact the AFI") == ("Contacter l'AFI", "en")
+    assert r.choix_en_francais("عرض القطع") == ("Voir les lots", "ar")
+    assert r.choix_en_francais("Je cherche un lot") == ("Je cherche un lot", None)
+
+
+def test_seul_le_texte_libre_va_au_modele(monkeypatch):
+    recu = []
+    monkeypatch.setattr(r, "_traduire", lambda t, *a: recu.append(t) or "Free sentence.")
+    monkeypatch.setattr(r, "CACHE_TRADUCTIONS", r.CACHE_TRADUCTIONS.with_name("_test_cache.json"))
+    try:
+        resultat = r.rediger("Voici ce que j'ai trouvé.\nAucune zone ne correspond à ces critères.", "en", "latin")
+        assert recu == ["Voici ce que j'ai trouvé."]
+        assert resultat == "Free sentence.\nNo zone matches these criteria."
+        assert r.rediger("Voici ce que j'ai trouvé.", "en", "latin") == "Free sentence." and len(recu) == 1   # cache
+    finally:
+        r.CACHE_TRADUCTIONS.unlink(missing_ok=True)
 
 
 def test_un_repere_perdu_rejette_la_traduction(monkeypatch):
     monkeypatch.setattr(r, "_traduire", lambda t, *a: t.replace("⟦B1⟧", ""))
-    assert r.rediger(REPONSES[0], "en", "latin") == REPONSES[0]
+    assert r.rediger(REPONSES[0], "en", "latin") == r.traduire_choix(REPONSES[0], "en")   # texte resté en français
 
 
 def test_un_repere_repete_rejette_la_traduction(monkeypatch):
