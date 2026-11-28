@@ -268,3 +268,24 @@ def test_question_en_arabizi_reponse_en_francais(monkeypatch):
     message = "Prix : 35 DT/m² dans [[ZONE:931803:El Krib]]."
     assert r.rediger(message, "tn", "arabizi") == message
     assert appels == []
+
+
+def test_fiche_de_service_traduite_sans_modele(monkeypatch):
+    """Les lignes des fiches de la FAQ sont dans langue/phrases_fiches.csv : pas d'attente du modèle."""
+    monkeypatch.setattr(r, "_traduire", lambda *a: pytest.fail("le modèle ne doit pas être appelé"))
+    fiche = ("**Attestation de mainlevée**\nFrais : 50 DT.\nÉtapes :\n1) demande écrite justifiée au nom du PDG de l'AFI\n"
+             "2) remise au demandeur.\nSource : FAQ officielle de l'AFI")
+    assert r.rediger(fiche, "en", "latin") == ("**Release of mortgage certificate**\nFees: 50 DT.\nSteps:\n"
+                                                "1) written request with reasons addressed to the AFI CEO\n"
+                                                "2) delivery to the applicant.\nSource: official AFI FAQ")
+    assert r.rediger(fiche, "ar", "arabe").startswith("**شهادة في رفع اليد**\nالمعاليم : 50 DT.")
+
+
+def test_les_deux_tableaux_sont_bien_formes():
+    import csv
+    import re
+    for nom in ("phrases.csv", "phrases_fiches.csv"):
+        for ligne in csv.DictReader(open(r.Path(r.__file__).with_name(nom), encoding="utf-8")):
+            for lang in ("en", "ar", "de", "tr"):
+                assert ligne[lang], (nom, ligne["cle"], lang)
+                assert sorted(re.findall(r"\{\w\}", ligne["fr"])) == sorted(re.findall(r"\{\w\}", ligne[lang]))

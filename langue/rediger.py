@@ -43,8 +43,14 @@ GOUVERNORATS_AR = {
 def _phrases_langues() -> list[tuple[re.Pattern, dict[str, str]]]:
     """[(motif français, {langue: phrase})] ; {1} repère, {x} texte recopié, {g} gouvernorat."""
     motifs = []
-    with open(Path(__file__).with_name("phrases.csv"), encoding="utf-8", newline="") as f:
-        for ligne in csv.DictReader(f):
+    # phrases.csv : phrases des gabarits ; phrases_fiches.csv : lignes des fiches de service de la FAQ
+    for nom in ("phrases.csv", "phrases_fiches.csv"):
+        chemin = Path(__file__).with_name(nom)
+        if not chemin.exists():
+            continue
+        with open(chemin, encoding="utf-8", newline="") as f:
+            lignes = list(csv.DictReader(f))
+        for ligne in lignes:
             motif = re.escape(ligne["fr"])
             motif = re.sub(r"\\\{(\d)\\\}", lambda m: f"(?P<r{m.group(1)}>⟦[BN]\\d+⟧)", motif)
             motif = motif.replace(r"\{x\}", "(?P<x>.+?)").replace(r"\{g\}", "(?P<g>[^()⟦⟧]+?)")

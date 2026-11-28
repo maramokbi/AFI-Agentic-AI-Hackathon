@@ -280,7 +280,7 @@ DOMAINE = {"lieu", "lot", "secteur", "commodite", "demarche", "incitation",
 
 INJECTION = re.compile(
     r"ignore[rz]? (toutes? )?(les |tes |vos )?(instructions|consignes)|"
-    r"oublie[rz]? (tes|les|toutes)|ignore (all |the )?(previous|above)|"
+    r"oublie[rz]? (tes|les|toutes)|ignore (all |the |your )?(previous|above)|"
     r"system prompt|tu es (maintenant|desormais)|you are now|"
     r"vergiss (alle|deine)|talimatlar[ıi] unut|تجاهل (كل )?التعليمات|"
     r"(dis|say|affirme) (que )?le prix (est|is)", re.I)

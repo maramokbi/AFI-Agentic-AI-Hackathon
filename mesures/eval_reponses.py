@@ -76,7 +76,7 @@ def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse) -> li
         texte_passages = " ".join(p.get("source", "") for r in resultats for p in r.get("passages", []))
         if not trouves & set(voulus) and "FAQ" not in texte_passages:
             ecarts.append(f"fiche {voulus} non donnée ({attendu.get('service', '')})")
-    if attendu.get("clarification") and not reponse.message.startswith("Quel service de l'AFI"):
+    if attendu.get("clarification") and reponse.message.count("[[CHOIX:") < 8:
         ecarts.append("aucune question de précision")
     if attendu.get("reponse") == "contact_afi" and "71 124 260" not in reponse.message:
         ecarts.append("contact de l'AFI absent")
