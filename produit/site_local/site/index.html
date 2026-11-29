@@ -7121,7 +7121,7 @@ function ouvrirChatPage() {
     document.body.classList.add('chat-page-open');
     placerChatPage();
     if (!conversationsChat) chargerConversationsChat();
-    if (!history.state?.assistant) history.pushState({ assistant: true }, '', location.pathname + location.search + '#assistant');
+    if (!history.state?.assistant) { history.pushState({ assistant: true, pousse: true }, '', location.pathname + location.search + '#assistant'); }
     const msgs = document.getElementById('chatbotMessages');
     msgs.scrollTop = msgs.scrollHeight;
     if (!isMobileView()) document.getElementById('chatbotInput').focus();
@@ -7159,7 +7159,9 @@ function afficherFermetureChatPage() {
 let apresFermetureChat = null;
 function fermerChatPage(apres) {
     if (!chatPageOuverte()) { apres?.(); return; }
-    if (history.state?.assistant) { apresFermetureChat = apres || null; history.back(); return; }   // popstate referme la page
+    // Retour arrière seulement si la page Dalila a elle-même ajouté l'entrée d'historique (pushState) :
+    // ouverte directement sur « …/#assistant », un history.back() quitterait le site au lieu d'afficher la carte.
+    if (history.state?.assistant && history.state?.pousse) { apresFermetureChat = apres || null; history.back(); return; }   // popstate referme la page
     afficherFermetureChatPage();
     if (location.hash === '#assistant') history.replaceState(null, '', location.pathname + location.search);
     apres?.();
