@@ -77,6 +77,35 @@ def test_rrf():
     assert max(s, key=s.get) == 3
 
 
+def test_rrf_ponderee():
+    """Le plein texte pèse moins que les vecteurs : un passage premier en plein texte seulement
+    passe derrière le premier des vecteurs."""
+    s = fusion_rrf([[1, 2], [2, 3]], k=60, poids=[1.0, 0.3])
+    assert max(s, key=s.get) == 2          # présent dans les deux listes
+    s = fusion_rrf([[1], [3]], k=60, poids=[1.0, 0.3])
+    assert s[1] > s[3]
+
+
+def test_articles_cites():
+    from donnees.recherche import articles_cites
+
+    assert articles_cites("que dit l'article 12 du cahier ?") == [12]
+    assert articles_cites("art. 5 et article n° 7") == [5, 7]
+    assert articles_cites("الفصل ١٢ من كراس الشروط") == [12]
+    assert articles_cites("lot de 3000 m2 à Sfax") == []
+
+
+def test_un_resultat_par_article():
+    from donnees.recherche import regrouper
+
+    res = [{"origine": "cahier_charges", "origine_id": 1, "titre": "CC.pdf — Article 7", "id": 1},
+           {"origine": "cahier_charges", "origine_id": 1, "titre": "CC.pdf — Article 7", "id": 2},
+           {"origine": "cahier_charges", "origine_id": 1, "titre": "CC.pdf — Article 8", "id": 3},
+           {"origine": "connaissance", "origine_id": 14, "titre": "Documents", "id": 4},
+           {"origine": "connaissance", "origine_id": 14, "titre": "Documents", "id": 5}]
+    assert [r["id"] for r in regrouper(res)] == [1, 3, 4]
+
+
 # ---------------------------------------------------------------- avec la base
 def _base():
     try:
@@ -361,3 +390,118 @@ def test_recherche_par_mots_cles_avec_les_lieux_corriges():
     assert lieux_corriges("hauteur maximale fi el kreb") == ("hauteur maximale fi El Krib", 931803)
     assert lieux_corriges("zones industrielles à gaseline") == ("zones industrielles à Kasserine", None)
     assert lieux_corriges("Quelle hauteur maximale ?", "9addech l'hauteur fi el kreb")[1] == 931803
+
+
+# ---------------------------------------------------------------- provenance des passages
+@base
+def test_chaque_passage_a_sa_provenance():
+    """Document d'origine, page, fichier, source officielle, date d'extraction, statut de validation OCR."""
+    with _base() as c:
+        incomplets = c.execute("SELECT origine, count(*) FROM dalila.v_chunks_provenance "
+                               "WHERE cardinality(manques) > 0 GROUP BY 1").fetchall()
+        assert incomplets == []
+        # un passage de cahier des charges pointe vers SON document, avec des pages qui existent
+        faux = c.execute("""SELECT count(*) FROM dalila.chunks c JOIN dalila.documents d ON d.id = c.document_id
+                            WHERE c.origine = 'cahier_charges' AND (c.origine_id <> d.id OR c.source_officielle
+                              IS DISTINCT FROM d.url_publique OR c.fichier IS DISTINCT FROM coalesce(d.nom_original, d.fichier)
+                              OR NOT EXISTS (SELECT 1 FROM dalila.pages p WHERE p.document_id = d.id
+                                             AND p.numero = c.page_debut))""").fetchone()[0]
+        assert faux == 0
+        statuts = {s for (s,) in c.execute("SELECT DISTINCT statut_validation FROM dalila.chunks")}
+        assert statuts <= {"ocr_corrige", "ocr_non_relu", "ocr_a_verifier", "ocr_erreur", "sans_ocr"}
+        assert c.execute("SELECT count(*) FROM dalila.chunks WHERE origine <> 'cahier_charges' "
+                         "AND statut_validation <> 'sans_ocr'").fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM dalila.chunks WHERE source_officielle LIKE 'carte/%'").fetchone()[0] == 0
+
+
+@base
+def test_statut_ocr_du_passage_suit_ses_pages():
+    """Une page à vérifier dans la plage du passage le rend « ocr_a_verifier » (le pire statut l'emporte)."""
+    with _base() as c:
+        n = c.execute("""SELECT count(*) FROM dalila.chunks c WHERE c.origine = 'cahier_charges'
+                           AND c.statut_validation <> 'ocr_a_verifier'
+                           AND EXISTS (SELECT 1 FROM dalila.pages p WHERE p.document_id = c.document_id
+                                       AND p.numero BETWEEN c.page_debut AND c.page_fin AND p.statut = 'a_verifier')
+                      """).fetchone()[0]
+    assert n == 0
+
+
+@base
+def test_recherche_renvoie_la_provenance(monkeypatch):
+    """Sans charger bge-m3 (trop lourd pour les tests) : le vecteur d'un passage de la base sert de question."""
+    import numpy as np
+
+    from donnees import indexation
+    from donnees.recherche import rechercher
+
+    with _base() as c:
+        texte = c.execute("SELECT embedding::text FROM dalila.chunks WHERE code_zone = 932119 "
+                          "AND origine = 'cahier_charges' AND texte ILIKE '%hauteur%' LIMIT 1").fetchone()[0]
+    v = np.array([float(x) for x in texte.strip("[]").split(",")], dtype=np.float32)
+    monkeypatch.setattr(indexation, "vecteur", lambda _texte: v)
+    res = rechercher("hauteur maximale des constructions", code_zone=932119)
+    pdf = [r for r in res if r["origine"] == "cahier_charges"]
+    assert pdf, res
+    for r in pdf:
+        assert r["document_id"] and r["fichier"] and r["source_officielle"].startswith("https://")
+        assert r["page"] and r["statut_validation"].startswith("ocr_") and isinstance(r["extrait_le"], str)
+
+
+# ---------------------------------------------------------------- liens passage ↔ zone, sommaires
+@base
+def test_liens_passage_zone():
+    """Chaque passage d'une zone existante y est relié ; les mentions ne concernent que les passages sans zone."""
+    with _base() as c:
+        sans_lien = c.execute("""SELECT count(*) FROM dalila.chunks ch JOIN dalila.zones z ON z.code_zone = ch.code_zone
+                                 WHERE NOT EXISTS (SELECT 1 FROM dalila.chunk_zones l WHERE l.chunk_id = ch.id
+                                                   AND l.code_zone = ch.code_zone AND l.lien = 'origine')""").fetchone()[0]
+        mention_sur_zone = c.execute("""SELECT count(*) FROM dalila.chunk_zones l JOIN dalila.chunks ch ON ch.id = l.chunk_id
+                                        WHERE l.lien = 'mention' AND ch.code_zone IS NOT NULL""").fetchone()[0]
+        assert sans_lien == 0 and mention_sur_zone == 0
+        # la fiche FAQ de Jendouba – El Irtiyeh est reliée à sa zone
+        assert c.execute("""SELECT count(*) FROM dalila.chunk_zones l JOIN dalila.chunks ch ON ch.id = l.chunk_id
+                            JOIN dalila.zones z ON z.code_zone = l.code_zone
+                            WHERE ch.origine = 'connaissance' AND ch.origine_id = 91
+                              AND z.nom_fr ILIKE '%irtiyeh%'""").fetchone()[0] == 1
+
+
+@base
+def test_sommaires_reperes_et_ecartes():
+    from donnees.decoupage import _NATURE
+    from donnees.recherche import _filtre
+
+    motif = _NATURE.split("regexp_count(texte, '")[1].split("')")[0]
+    sommaire = "Article 1 : Objet ....... 3\nArticle 2 : Morcellement ...... 9\nArticle 3 : Clôtures ..... 12"
+    texte = "Article 5 : la hauteur maximale est de 12 m.\nLe COS est de 0,6 ... voir annexe."
+    with _base() as c:
+        assert c.execute("SELECT regexp_count(%s, %s)", (sommaire, motif)).fetchone()[0] >= 3
+        assert c.execute("SELECT regexp_count(%s, %s)", (texte, motif)).fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM dalila.chunks WHERE nature = 'sommaire'").fetchone()[0] > 0
+    assert "sommaire" in _filtre(None, None)[0]
+
+
+def test_sans_le_lieu():
+    """La zone comprise filtre déjà : son nom (et le « à », « fi » devant) quitte le texte comparé."""
+    from donnees.recherche import sans_le_lieu
+
+    zones = [(931803, "El Krib", "الكريب", "Siliana", True)]
+    import donnees.entites as E
+    original = E.resoudre_lieux
+    try:
+        E.resoudre_lieux = lambda texte, *a, **k: original(texte, zones=zones)
+        assert sans_le_lieu("est-ce que je peux revendre mon terrain a el krib", 931803) == \
+            "est-ce que je peux revendre mon terrain"
+        assert sans_le_lieu("hauteur maximale fi el kreb", 931803) == "hauteur maximale"
+        assert sans_le_lieu("el krib", 931803) == "el krib"          # rien d'autre : texte gardé
+    finally:
+        E.resoudre_lieux = original
+
+
+def test_fiche_de_service_par_mot_cle():
+    from donnees.outils_agent import _fiche_par_mot_cle
+
+    fiches = [{"id": 21, "mots_cles": "leasing, autorisation de vente"},
+              {"id": 23, "mots_cles": "mainlevée, main levée, attestation de mainlevée"}]
+    assert _fiche_par_mot_cle(fiches, "atestation de main levée comment faire")["id"] == 23
+    assert _fiche_par_mot_cle(fiches, "ma société de leasing veut vendre")["id"] == 21
+    assert _fiche_par_mot_cle(fiches, "bonjour") is None

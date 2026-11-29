@@ -270,7 +270,9 @@ def chunks_document(cur, document_id: int) -> list[dict]:
 
 
 def decouper_document(cur, document_id: int) -> int:
-    return remplacer_chunks(cur, "cahier_charges", document_id, chunks_document(cur, document_id))
+    n = remplacer_chunks(cur, "cahier_charges", document_id, chunks_document(cur, document_id))
+    completer_provenance(cur, "cahier_charges", document_id)
+    return n
 
 
 def decouper_connaissances(cur) -> int:
@@ -280,6 +282,7 @@ def decouper_connaissances(cur) -> int:
             for i, q, rep in lignes)
     cur.execute("DELETE FROM dalila.chunks WHERE origine = 'connaissance' AND origine_id NOT IN "
                 "(SELECT id FROM dalila.connaissances WHERE actif)")
+    completer_provenance(cur, "connaissance")
     return n
 
 
@@ -293,6 +296,7 @@ def decouper_sources(cur) -> int:
         n += remplacer_chunks(cur, "source_web", i, [dict(titre=titre, texte=p, url=url) for p in parties])
     cur.execute("DELETE FROM dalila.chunks WHERE origine = 'source_web' AND origine_id NOT IN "
                 "(SELECT id FROM dalila.sources_web WHERE actif)")
+    completer_provenance(cur, "source_web")
     return n
 
 
@@ -330,19 +334,127 @@ def decouper_zones(cur) -> int:
         n += remplacer_chunks(cur, "fiche_zone", z["code_zone"],
                               [dict(code_zone=z["code_zone"], titre=f"Zone {z['nom_fr']}",
                                     texte=fiche_zone(z, com, serv))])
+    completer_provenance(cur, "fiche_zone")
     return n
+
+
+SOURCE_FAQ = "Base de connaissances AFI (dalila.connaissances)"
+SOURCE_ZONES = "Données de la carte AFI (afi.sql, carte.afi.nat.tn)"
+
+# Statut OCR d'un passage = celui de la plus faible de ses pages (une page douteuse rend le passage douteux)
+_PROVENANCE_PDF = """
+WITH p AS (
+    SELECT c.id, max(pg.maj) AS extrait_le, min(pg.confiance) AS confiance,
+           CASE WHEN bool_or(pg.statut = 'erreur') THEN 'ocr_erreur'
+                WHEN bool_or(pg.statut = 'a_verifier') THEN 'ocr_a_verifier'
+                WHEN bool_and(pg.statut = 'corrige') THEN 'ocr_corrige'
+                ELSE 'ocr_non_relu' END AS statut
+    FROM dalila.chunks c
+    JOIN dalila.pages pg ON pg.document_id = c.origine_id AND pg.numero BETWEEN c.page_debut AND c.page_fin
+    WHERE c.origine = 'cahier_charges' AND (%(doc)s::int IS NULL OR c.origine_id = %(doc)s)
+    GROUP BY c.id)
+UPDATE dalila.chunks c
+SET document_id = d.id, fichier = coalesce(d.nom_original, d.fichier),
+    source_officielle = CASE WHEN d.url_publique ~ '^https?://' THEN d.url_publique END,
+    extrait_le = p.extrait_le, statut_validation = p.statut, confiance_ocr = p.confiance
+FROM dalila.documents d, p
+WHERE c.id = p.id AND d.id = c.origine_id"""
+
+# Sommaire : au moins 3 renvois « titre ...... 12 » (pointillés ou points de suspension puis un numéro de page)
+_NATURE = r"""
+UPDATE dalila.chunks SET nature = CASE
+    WHEN regexp_count(texte, '(\.{4,}|…{2,}|(\. ){4,})\s*\d{1,3}(?!\d)') >= 3 THEN 'sommaire' ELSE 'texte' END
+WHERE origine = 'cahier_charges' AND (%(doc)s::int IS NULL OR origine_id = %(doc)s)"""
+
+_PROVENANCE_AUTRES = {
+    "source_web": """UPDATE dalila.chunks c SET document_id = NULL, fichier = NULL, source_officielle = s.url,
+              extrait_le = s.maj, statut_validation = 'sans_ocr', confiance_ocr = NULL
+       FROM dalila.sources_web s WHERE c.origine = 'source_web' AND s.id = c.origine_id""",
+    "connaissance": f"""UPDATE dalila.chunks c SET document_id = NULL, fichier = NULL, source_officielle = '{SOURCE_FAQ}',
+               extrait_le = k.maj, statut_validation = 'sans_ocr', confiance_ocr = NULL
+        FROM dalila.connaissances k WHERE c.origine = 'connaissance' AND k.id = c.origine_id""",
+    "fiche_zone": f"""UPDATE dalila.chunks c SET document_id = NULL, fichier = NULL, source_officielle = '{SOURCE_ZONES}',
+               extrait_le = z.maj, statut_validation = 'sans_ocr', confiance_ocr = NULL
+        FROM dalila.zones z WHERE c.origine = 'fiche_zone' AND z.code_zone = c.origine_id""",
+}
+
+
+def completer_provenance(cur, origine: str | None = None, document_id: int | None = None) -> int:
+    """Écrit sur chaque passage d'où il vient : document, fichier, source officielle, date d'extraction,
+    statut de validation OCR. Recalculé à chaque découpage : un passage dont seul le statut de ses pages
+    a changé (page relue dans l'admin) est mis à jour même si son texte est le même.
+
+    origine : une seule origine (cahier_charges, source_web, connaissance, fiche_zone) ; None = toutes.
+    document_id : un seul cahier des charges. Renvoie le nombre de passages mis à jour.
+    """
+    n = 0
+    if origine in (None, "cahier_charges"):
+        cur.execute(_PROVENANCE_PDF, {"doc": document_id})
+        n += cur.rowcount
+        cur.execute(_NATURE, {"doc": document_id})
+    for nom, requete in _PROVENANCE_AUTRES.items():
+        if origine in (None, nom):
+            cur.execute(requete)
+            n += cur.rowcount
+    return n
+
+
+def noms_de_zones(cur) -> dict[str, set[int]]:
+    """Nom de zone (sans accents, minuscules) → codes des zones qui le portent.
+
+    Écartés : les noms de moins de 4 lettres et ceux d'un gouvernorat (« Gabès » dans une page web
+    parle de la région, pas forcément de la zone « GABES »).
+    """
+    from donnees.entites import plat
+
+    cur.execute("SELECT plat_nom FROM (SELECT nom_fr AS plat_nom FROM dalila.gouvernorats "
+                "UNION SELECT nom_ar FROM dalila.gouvernorats) g WHERE plat_nom IS NOT NULL")
+    gouvernorats = {plat(n) for (n,) in cur.fetchall()}
+    cur.execute("SELECT code_zone, nom_fr, nom_ar FROM dalila.zones")
+    noms: dict[str, set[int]] = {}
+    for code, *libelles in cur.fetchall():
+        for nom in filter(None, libelles):
+            cle = plat(nom)
+            if len(cle.replace(" ", "")) >= 4 and cle not in gouvernorats:
+                noms.setdefault(cle, set()).add(code)
+    return noms
+
+
+def relier_zones(cur) -> dict[str, int]:
+    """Remplit dalila.chunk_zones : zone d'origine de chaque passage + zones nommées dans les passages
+    sans zone (pages web, FAQ). Recalculé entièrement : rapide (quelques milliers de passages)."""
+    from donnees.entites import plat
+
+    cur.execute("DELETE FROM dalila.chunk_zones")
+    cur.execute("""INSERT INTO dalila.chunk_zones (chunk_id, code_zone, lien)
+                   SELECT c.id, c.code_zone, 'origine' FROM dalila.chunks c
+                   JOIN dalila.zones z ON z.code_zone = c.code_zone""")
+    origine = cur.rowcount
+    noms = noms_de_zones(cur)
+    motifs = [(re.compile(r"(?<!\w)" + re.escape(nom) + r"(?!\w)"), codes) for nom, codes in noms.items()]
+    cur.execute("SELECT id, coalesce(titre, '') || ' ' || texte FROM dalila.chunks WHERE code_zone IS NULL")
+    liens = set()
+    for chunk_id, texte in cur.fetchall():
+        texte = plat(texte)
+        liens |= {(chunk_id, code) for motif, codes in motifs if motif.search(texte) for code in codes}
+    cur.executemany("INSERT INTO dalila.chunk_zones (chunk_id, code_zone, lien) VALUES (%s, %s, 'mention') "
+                    "ON CONFLICT DO NOTHING", sorted(liens))
+    return {"origine": origine, "mention": len(liens)}
 
 
 def tout_decouper() -> dict[str, int]:
     with connexion() as conn, conn.cursor() as cur:
         cur.execute("SELECT id FROM dalila.documents WHERE actif AND statut NOT IN ('fichier_absent', 'nouveau')")
         docs = [i for (i,) in cur.fetchall()]
-        return {
+        resultat = {
             "cahier_charges": sum(decouper_document(cur, d) for d in docs),
             "connaissance": decouper_connaissances(cur),
             "source_web": decouper_sources(cur),
             "fiche_zone": decouper_zones(cur),
         }
+        liens = relier_zones(cur)
+        print(f"  liens passage ↔ zone : {liens['origine']} d'origine, {liens['mention']} par mention du nom")
+        return resultat
 
 
 if __name__ == "__main__":

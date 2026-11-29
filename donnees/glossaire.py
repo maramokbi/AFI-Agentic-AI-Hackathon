@@ -55,6 +55,14 @@ GLOSSAIRE: dict[str, str] = {
     "ka7raba": "électricité", "كهرباء": "électricité", "electricity": "électricité", "ma": "eau", "ماء": "eau",
     "water": "eau", "gaz": "gaz", "غاز": "gaz", "tri9": "route", "طريق": "route", "road": "route",
     "zbel": "déchets", "فضلات": "déchets", "waste": "déchets rejets",
+    # --- français courant → vocabulaire des cahiers des charges (« diviser mon terrain » = morcellement)
+    "diviser": "morcellement division", "divise": "morcellement division", "subdiviser": "morcellement",
+    "partager": "morcellement", "découper": "morcellement", "parcelles": "morcellement lots",
+    "revendre": "cession revente", "céder": "cession", "mur": "clôture", "muret": "clôture",
+    "entoure": "clôture", "planter": "plantation espaces verts", "arbres": "plantation espaces verts",
+    "panneau": "enseigne publicité", "pancarte": "enseigne publicité", "évacuer": "rejet évacuation assainissement",
+    "égout": "assainissement", "respecte": "déchéance résolution obligations", "sanction": "déchéance résolution",
+    "garer": "stationnement", "voitures": "stationnement", "étages": "hauteur niveaux",
 }
 
 _TASHKEEL = re.compile("[ً-ْـ]")

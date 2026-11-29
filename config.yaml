@@ -43,6 +43,11 @@ recherche:
   taille_chunk: 1200            # caractères
   chevauchement: 150
   k_rrf: 60
+  # Poids de chaque liste dans la fusion RRF (score = poids / (k_rrf + rang)) ; article cité : bonus.
+  # Mesuré le 29/11 (mesures/eval_recherche.py, 28 questions, reclassement léger) : plein texte 1,0 →
+  # MRR 0,882 ; 0,3 → 0,796 ; 0,1 → 0,762 ; 0 → 0,764. Chez Dalila le plein texte aide (documents en
+  # français + glossaire tunisien/anglais → mots français) : on le garde à poids plein.
+  poids_rrf: {vecteurs: 1.0, plein_texte: 1.0, zone: 1.0, article: 2.0}
   resultats: 5
   reranker: BAAI/bge-reranker-v2-m3   # vide = pas de reranker (fusion RRF seule)
   reranker_actif: auto          # auto = seulement si GPU (CPU : 11-19 s/question mesurés), oui, non
@@ -78,6 +83,11 @@ redaction:
   # (OLLAMA_MAX_LOADED_MODELS=2), sinon chaque réponse en dialecte recharge un modèle.
   # Le français ne passe jamais par un modèle.
   modele_dialecte:
+  # Extraits de documents (cahiers des charges, pages web) pour un visiteur non francophone :
+  # false = l'extrait reste dans sa langue d'origine, annoncé par une phrase traduite (0 s) ;
+  # true = le modèle le traduit (un appel par extrait, budget 20 s). Mesuré le 29/11 sans carte
+  # graphique : qwen2.5:7b ne finit pas un extrait en 15 s, la réponse attendait 15 à 29 s pour rien.
+  traduire_extraits: false
 
 agent:
   # Vitesse (mesuré le 27/11 sur un PC sans carte graphique : 72 à 84 s par question avant).

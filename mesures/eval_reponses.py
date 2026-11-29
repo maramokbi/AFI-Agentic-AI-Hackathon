@@ -98,7 +98,11 @@ def verifier(attendu: dict, appels: list[tuple[str, dict, dict]], reponse, quest
     # Fidélité : chaque nombre de la réponse vient d'un résultat d'outil ou de la question (aucun chiffre inventé)
     connus = agent.nombres(json.dumps([r for r in resultats], ensure_ascii=False, default=str)) | agent.nombres(question)
     connus |= agent.nombres(agent._contact())
-    inventes = agent.nombres(re.sub(r"\[\[[^\]]*\]\]", " ", reponse.message)) - connus
+    texte = re.sub(r"\[\[[^\]]*\]\]", " ", reponse.message)
+    # en arabizi, 2, 3, 5, 7, 9 collés à des lettres sont des lettres (« 9at3a », « m3a », « as2la ») :
+    # seuls les nombres isolés comptent (même règle que langue/rediger.py, _NOMBRE_ISOLE)
+    texte = re.sub(r"(?<=[A-Za-z])\d+|\d+(?=[A-Za-z])", " ", texte)
+    inventes = agent.nombres(texte) - connus
     if inventes:
         ecarts.append("nombres sans source : " + ", ".join(f"{n:g}" for n in sorted(inventes)[:5]))
     if not noms and not attendu.get("reponse") and not attendu.get("secteur") and not attendu.get("clarification") and attendu:

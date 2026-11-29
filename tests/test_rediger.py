@@ -339,3 +339,20 @@ def test_le_passage_cite_n_est_jamais_retire(monkeypatch):
                "Zones industrielles proches d'un port :\n- [[ZONE:931006:THYNA]] (Sfax) : 100 DT/m²")
     for ecriture in ("arabizi", "arabe"):
         assert "Aquaculture." in r.rediger(message, "tn", ecriture)
+
+
+def test_extrait_long_reste_original_avec_mention(monkeypatch):
+    """Un extrait de document long n'est pas envoyé au modèle (trop lent sans carte graphique) :
+    il garde son texte, annoncé par une phrase dans la langue du visiteur ; les phrases fixes sont traduites."""
+    appels = []
+    monkeypatch.setattr(r, "_traduire", lambda t, *a: appels.append(t) or "traduit")
+    monkeypatch.setattr(r, "traduire_extraits", lambda: False)
+    extrait = ("Les projets implantés dans les zones de développement régional bénéficient d'une prime "
+               "d'investissement selon le groupe de la zone, dans la limite d'un plafond fixé par décret, "
+               "ainsi que de la prise en charge de la contribution patronale.")
+    message = "Information à confirmer auprès de l'AFI :\n" + extrait + "\nSource : https://www.tia.gov.tn/fr"
+    resultat = r.rediger(message, "en", "latin")
+    assert appels == []
+    assert "Excerpt from the official document (original text):" in resultat
+    assert extrait in resultat and "Source: https://www.tia.gov.tn/fr" in resultat
+    assert resultat.startswith("Information to be confirmed with the AFI:")

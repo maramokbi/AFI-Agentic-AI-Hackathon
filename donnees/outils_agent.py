@@ -267,11 +267,26 @@ def details_zone(zone_id: int) -> dict[str, Any]:
             "nb_regles": nb_regles}
 
 
+def _fiche_par_mot_cle(fiches: list[dict], phrase: str) -> Optional[dict]:
+    """Fiche dont un mot-clé (colonne mots_cles, séparés par des virgules) figure en entier dans la phrase.
+    Le mot-clé le plus long l'emporte (« attestation de mainlevée » avant « attestation »)."""
+    texte = f" {_simple(phrase)} "
+    meilleur, longueur = None, 0
+    for f in fiches:
+        for mot in (f.get("mots_cles") or "").split(","):
+            mot = _simple(mot).strip()
+            if len(mot) >= 5 and len(mot) > longueur and re.search(rf"(?<![a-z0-9]){re.escape(mot)}(?![a-z0-9])", texte):
+                meilleur, longueur = f, len(mot)
+    return meilleur
+
+
 def service_afi(nom: str) -> dict[str, Any]:
     """La fiche d'un service de l'AFI (connaissances 12 à 25) : conditions, pièces, frais, lieu, lien."""
     fiches = _lignes("SELECT id, question, reponse, mots_cles FROM dalila.connaissances "
                      "WHERE actif AND id BETWEEN %s AND %s ORDER BY id", (SERVICES_ID_MIN, SERVICES_ID_MAX))
     trouve = next((f for f in fiches if _contient(f["question"], nom) or _contient(f["mots_cles"], nom)), None)
+    if trouve is None:   # un mot-clé de fiche cité dans la phrase (« atestation de main levée comment faire »)
+        trouve = _fiche_par_mot_cle(fiches, nom)
     if trouve is None:   # pas le nom exact : recherche par le sens parmi les fiches de service
         from donnees.recherche import rechercher_documents
 
@@ -315,7 +330,11 @@ def rechercher_documents(question_fr: str, question_originale: Optional[str] = N
     sortie = {"ok": True, "verdict": verdict, "confiance": res[0]["confiance"] if res else None,
               "passages": [{"texte": r["texte"], "source": r["citation"], "url_page": r["url_page"],
                             "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"],
-                            "origine_id": r.get("origine_id"), "similarite": r.get("similarite")}
+                            "origine_id": r.get("origine_id"), "similarite": r.get("similarite"),
+                            # provenance : fichier, adresse officielle, date d'extraction, statut OCR
+                            "document_id": r.get("document_id"), "fichier": r.get("fichier"),
+                            "source_officielle": r.get("source_officielle"), "extrait_le": r.get("extrait_le"),
+                            "statut_validation": r.get("statut_validation")}
                            for r in (res if verdict != "hors_sujet" else [])]}
     if verdict != "pertinent":
         q = _question.get() or {}

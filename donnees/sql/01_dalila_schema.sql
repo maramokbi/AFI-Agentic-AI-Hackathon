@@ -181,6 +181,27 @@ CREATE INDEX IF NOT EXISTS chunks_embedding_orig ON dalila.chunks USING hnsw (em
 CREATE INDEX IF NOT EXISTS chunks_tsv ON dalila.chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_zone ON dalila.chunks (code_zone);
 
+-- Provenance de chaque passage, remplie par donnees/decoupage.py (completer_provenance) :
+--   document_id        documents.id pour un cahier des charges (NULL pour les autres origines,
+--                      dont l'identifiant reste origine + origine_id)
+--   fichier            nom du PDF d'origine
+--   source_officielle  adresse publique du PDF ou de la page web ; libellé de la base sinon
+--   extrait_le         date de lecture OCR des pages du passage, de lecture de la page web,
+--                      ou de mise à jour de la fiche / de la zone
+--   statut_validation  ocr_corrige (relu par un humain), ocr_non_relu, ocr_a_verifier, ocr_erreur ;
+--                      sans_ocr pour un texte qui ne vient pas d'un scan
+--   confiance_ocr      plus faible confiance OCR des pages du passage (0-1)
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS document_id integer REFERENCES dalila.documents(id) ON DELETE CASCADE;
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS fichier text;
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS source_officielle text;
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS extrait_le timestamptz;
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS statut_validation text;
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS confiance_ocr real;
+-- nature : texte, ou sommaire (table des matières : « Article 5 … 12 » en pointillés). Un sommaire
+-- cite les titres de tous les articles sans leur contenu : il reste en base mais la recherche l'écarte.
+ALTER TABLE dalila.chunks ADD COLUMN IF NOT EXISTS nature text NOT NULL DEFAULT 'texte';
+CREATE INDEX IF NOT EXISTS chunks_document ON dalila.chunks (document_id);
+
 -- ---------- Règles extraites des cahiers des charges (tâche B1) ----------
 CREATE TABLE IF NOT EXISTS dalila.regles_zone (
     id            serial PRIMARY KEY,
@@ -194,6 +215,7 @@ CREATE TABLE IF NOT EXISTS dalila.regles_zone (
     maj           timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS regles_zone_zone ON dalila.regles_zone (code_zone);
+CREATE INDEX IF NOT EXISTS regles_zone_document ON dalila.regles_zone (document_id);
 
 -- ---------- Synonymes (élargissent la recherche par mots-clés) ----------
 -- « 9at3a », « أرض », « plot » → « lot ». Ajoutés depuis l'admin (questions à traiter) ou le lexique de P1.
@@ -319,3 +341,29 @@ LEFT JOIN dalila.gouvernorats g ON g.id = z.gouv_id
 LEFT JOIN dalila.codes ct ON ct.champ = 'zone_type' AND ct.code = z.type_code
 LEFT JOIN dalila.v_lots l ON l.code_zone = z.code_zone
 GROUP BY z.code_zone, g.nom_fr, ct.libelle_fr;
+
+-- Provenance lisible de chaque passage (admin, contrôles du pipeline) : un manque se voit d'un coup d'œil.
+DROP VIEW IF EXISTS dalila.v_chunks_provenance;   -- colonnes ajoutées au milieu : recréée
+CREATE VIEW dalila.v_chunks_provenance AS
+SELECT c.id, c.origine, c.origine_id, c.document_id, c.code_zone, c.page_debut, c.page_fin, c.nature, c.fichier,
+       c.source_officielle, c.extrait_le, c.statut_validation, c.confiance_ocr, c.maj AS indexe_le,
+       array_remove(ARRAY[
+           CASE WHEN c.origine = 'cahier_charges' AND c.document_id IS NULL THEN 'document_id' END,
+           CASE WHEN c.origine = 'cahier_charges' AND c.page_debut IS NULL THEN 'page' END,
+           CASE WHEN c.origine = 'cahier_charges' AND c.fichier IS NULL THEN 'fichier' END,
+           CASE WHEN c.source_officielle IS NULL THEN 'source_officielle' END,
+           CASE WHEN c.extrait_le IS NULL THEN 'extrait_le' END,
+           CASE WHEN c.statut_validation IS NULL THEN 'statut_validation' END], NULL) AS manques
+FROM dalila.chunks c;
+
+-- ---------- Passages ↔ zones ----------
+-- lien = 'origine' : le passage vient de la zone (son cahier des charges, sa fiche) ;
+--        'mention' : une page web ou une fiche de la FAQ cite le nom de la zone.
+-- La recherche limitée à une zone prend les deux : « Thyna » trouve aussi la page de la SICAD qui en parle.
+CREATE TABLE IF NOT EXISTS dalila.chunk_zones (
+    chunk_id   integer NOT NULL REFERENCES dalila.chunks(id) ON DELETE CASCADE,
+    code_zone  integer NOT NULL REFERENCES dalila.zones(code_zone) ON DELETE CASCADE,
+    lien       text    NOT NULL,
+    PRIMARY KEY (chunk_id, code_zone)
+);
+CREATE INDEX IF NOT EXISTS chunk_zones_zone ON dalila.chunk_zones (code_zone);

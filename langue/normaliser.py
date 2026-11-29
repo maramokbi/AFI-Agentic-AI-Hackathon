@@ -103,8 +103,13 @@ MOTS_LATINS = {
     "fr": {"je", "veux", "un", "une", "le", "la", "les", "des", "du", "pour",
            "avec", "est", "que", "qui", "mon", "ma", "mes", "quels", "quelle",
            "quelles", "comment", "ou", "combien", "dans", "sur", "et", "prix",
-           "terrain", "banque", "papier", "pret", "quelles", "cherche"},
-    "en": {"the", "a", "an", "i", "want", "which", "what", "where", "how",
+           "terrain", "banque", "papier", "pret", "quelles", "cherche",
+           # mots du domaine propres au français (« hauteur maximale a Ras El Marj », sans accent)
+           "hauteur", "maximale", "minimale", "superficie", "lotissement", "cahier", "charges",
+           "industrielle", "industrielles", "industriels", "usine", "acheter", "vendre", "revendre",
+           "louer", "delai", "cloture", "etages", "batiment", "parcelle", "quel", "quoi", "peux", "puis"},
+    # « a » n'est pas un marqueur anglais : en français sans accent, c'est « à » ou « a » (avoir)
+    "en": {"the", "an", "i", "want", "which", "what", "where", "how",
            "much", "for", "in", "of", "to", "is", "are", "my", "me", "do",
            "can", "plot", "land", "price", "incentives", "region", "give",
            "best", "need", "looking"},

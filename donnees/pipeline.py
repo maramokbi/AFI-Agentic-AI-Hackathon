@@ -95,6 +95,12 @@ def verifier() -> None:
         "chunks": "SELECT count(*) FROM dalila.chunks",
         "chunks sans vecteur": "SELECT count(*) FROM dalila.chunks WHERE embedding IS NULL",
         "traductions à vérifier": "SELECT count(*) FROM dalila.chunks WHERE traduction_ok = false",
+        # provenance : document, page, fichier, source officielle, date d'extraction, statut OCR (doit être 0)
+        "chunks à la provenance incomplète (doit être 0)":
+            "SELECT count(*) FROM dalila.v_chunks_provenance WHERE cardinality(manques) > 0",
+        "chunks par statut de validation":
+            "SELECT string_agg(statut_validation || ' ' || n, ', ' ORDER BY n DESC) FROM "
+            "(SELECT statut_validation, count(*) n FROM dalila.chunks GROUP BY 1) x",
         # garde-fou : aucune colonne promoteur ne doit exister dans dalila
         "colonnes 'promoteur' dans dalila (doit être 0)":
             "SELECT count(*) FROM information_schema.columns WHERE table_schema='dalila' AND column_name ILIKE '%promoteur%'",
@@ -128,8 +134,14 @@ ETAPES["sources"] = sources
 def ontologie() -> None:
     """Régénère ontologie/dalila.ttl (concepts du lexique, zones, commodités) après un changement des données."""
     from ontologie.generer import generer
+    from ontologie.verifier import verifier as verifier_ontologie
 
-    print(f"  ontologie/dalila.ttl : {len(generer())} triplets")
+    graphe = generer()
+    print(f"  ontologie/dalila.ttl : {len(graphe)} triplets")
+    rapport = verifier_ontologie(graphe)
+    (RACINE / "mesures" / "ontologie_verification.md").write_text(rapport.markdown(), encoding="utf8")
+    print(f"  vérification : {rapport.erreurs} erreur(s), {rapport.avertissements} avertissement(s) "
+          "→ mesures/ontologie_verification.md")
 
 
 ETAPES["ontologie"] = ontologie

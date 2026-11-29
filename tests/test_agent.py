@@ -684,3 +684,17 @@ def test_aucun_caractere_de_controle_dans_les_motifs():
     source = (agent.RACINE / "agent" / "agent.py").read_text(encoding="utf-8")
     assert chr(8) not in source
     assert agent._COMPARAISON_MOTS.search("El Krib vs Thyna")
+
+
+def test_extrait_pertinent_montre_la_phrase_qui_repond():
+    """Le passage est long : l'extrait garde le titre de l'article et la ligne sur la hauteur, pas le début."""
+    lignes = (["Article 10 : Hauteur des constructions"]
+              + [f"Ligne de remplissage numéro {i} sur l'implantation et les reculs des bâtiments." for i in range(12)]
+              + ["La hauteur maximale des constructions est fixée à 12 m.", "Les silos peuvent dépasser."])
+    texte = chr(10).join(lignes)
+    for question in ("hauteur maximale des constructions", "9addech men tabe9 najjem nbni", "how high can I build"):
+        extrait = agent.extrait_pertinent(texte, question, 300)
+        assert extrait.startswith("Article 10") and "fixée à 12 m" in extrait, (question, extrait)
+        assert len(extrait) <= 340
+    # sans mot commun : le début du passage, comme avant
+    assert agent.extrait_pertinent(texte, "recette du couscous", 300).startswith("Article 10 : Hauteur")

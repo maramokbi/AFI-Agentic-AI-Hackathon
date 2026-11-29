@@ -71,3 +71,54 @@ def test_api_de_l_ontologie():
     assert client.post("/ontologie/sparql", json={"requete": "SELECT ?x WHERE {"}).status_code == 400
     if generer.FICHIER.exists():
         assert client.get("/ontologie").headers["content-type"].startswith("text/turtle")
+
+
+# ---------------------------------------------------------------- vérification (ontologie/verifier.py)
+def test_version_et_date_de_generation(concepts_seuls):
+    g, _ = concepts_seuls
+    assert str(g.value(generer.ONTOLOGIE, OWL.versionInfo)) == generer.VERSION
+    assert g.value(generer.ONTOLOGIE, generer.DCTERMS.modified) is not None
+
+
+def test_structure_sans_erreur(concepts_seuls):
+    """Classes et propriétés déclarées, domaines et portées respectés, aucun doublon de concept."""
+    from ontologie.verifier import verifier
+
+    g, _ = concepts_seuls
+    rapport = verifier(g, avec_base=False)
+    erreurs = [t for _, ls in rapport.sections for n, t in ls if n == "ERREUR"]
+    assert erreurs == []
+
+
+def test_le_verificateur_trouve_les_erreurs():
+    """Propriété non déclarée, portée violée, doublon de concept, casse : chacun est signalé."""
+    from rdflib import Literal
+
+    from ontologie.verifier import verifier
+
+    g = Graph()
+    generer.concepts(g)
+    D = generer.DAL
+    g.add((D.Peche, D.proprieteInventee, Literal("x")))          # propriété non déclarée
+    g.add((D.Peche, D.relevDe, D.Port))                          # portée : Port n'est pas un Organisme
+    g.add((D.Textile, D.conceptP1, Literal("Secteur:Peche")))    # concept rattaché à deux ressources
+    g.add((D.port, RDF.type, D.Commodite))                       # URI qui ne diffère que par la casse
+    erreurs = " | ".join(t for _, ls in verifier(g, avec_base=False).sections for n, t in ls if n == "ERREUR")
+    assert "proprieteInventee" in erreurs and "portée attendue dal:Organisme" in erreurs
+    assert "Secteur:Peche" in erreurs and "casse" in erreurs
+
+
+def test_correspondance_avec_la_base_si_presente():
+    """Fichier généré depuis la base : chaque clé PostgreSQL a son URI et inversement, sans erreur."""
+    from ontologie.verifier import verifier
+
+    g = Graph().parse(generer.FICHIER, format="turtle") if generer.FICHIER.exists() else None
+    if g is None or not any(g.subjects(RDF.type, generer.DAL.Zone)):
+        pytest.skip("ontologie générée sans la base")
+    try:
+        rapport = verifier(g, avec_base=True)
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"PostgreSQL indisponible : {exc}")
+    erreurs = [t for _, ls in rapport.sections for n, t in ls if n == "ERREUR"]
+    assert erreurs == []
+    assert (generer.DAL.Zone_931009, generer.DAL.codeZone, None) in g

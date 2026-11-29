@@ -29,3 +29,11 @@ def test_reclassement_leger(monkeypatch):
     ]
     classes = recherche.reclasser_leger("hauteur maximale construction", passages, code_zone=1)
     assert classes[0]["titre"] == "Article 10"                 # les mots de la question l'emportent
+
+
+def test_francais_courant_vers_les_mots_des_cahiers():
+    from donnees.glossaire import termes_francais
+
+    assert "morcellement" in termes_francais("puis-je diviser mon terrain en plusieurs parcelles")
+    assert "clôture" in termes_francais("quelle hauteur pour le mur")
+    assert "enseigne" in termes_francais("puis-je mettre un panneau publicitaire")

@@ -25,11 +25,14 @@ from functools import lru_cache
 
 from donnees.reglages import config, connexion, connexion_lecture
 
-COLONNES = ("id, origine, origine_id, code_zone, titre, texte, texte_fr, langue, page_debut, page_fin, url")
+COLONNES = ("id, origine, origine_id, code_zone, titre, texte, texte_fr, langue, page_debut, page_fin, url, "
+            "document_id, fichier, source_officielle, extrait_le, statut_validation")
+# Provenance renvoyée avec chaque passage (dates en texte ISO : le résultat part en JSON vers le modèle)
+PROVENANCE = ("document_id", "fichier", "source_officielle", "extrait_le", "statut_validation")
 
 
 def _filtre(code_zone: int | None, origines: list[str] | None) -> tuple[str, list]:
-    conditions, params = ["TRUE"], []
+    conditions, params = ["nature <> 'sommaire'"], []    # table des matières : titres sans contenu
     if code_zone is not None:
         # passages de la zone demandée + passages généraux (FAQ, pages web)
         conditions.append("(code_zone = %s OR code_zone IS NULL)")
@@ -40,12 +43,47 @@ def _filtre(code_zone: int | None, origines: list[str] | None) -> tuple[str, lis
     return " AND ".join(conditions), params
 
 
-def fusion_rrf(listes: list[list[int]], k: int = 60) -> dict[int, float]:
+def fusion_rrf(listes: list[list[int]], k: int = 60, poids: list[float] | None = None) -> dict[int, float]:
+    """Reciprocal Rank Fusion pondérée : score = somme de poids / (k + rang).
+
+    Poids : config recherche.poids_rrf (réglés par la mesure, voir config.yaml). Rafik pèse son plein
+    texte à 0,1 ; chez Dalila la mesure donne l'inverse (glossaire → mots français des documents).
+    """
+    poids = poids or [1.0] * len(listes)
     scores: dict[int, float] = {}
-    for liste in listes:
+    for liste, p in zip(listes, poids):
         for rang, chunk_id in enumerate(liste):
-            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rang + 1)
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + p / (k + rang + 1)
     return scores
+
+
+# « article 12 », « art. 5 », « الفصل 12 » : l'article cité est cherché par son numéro (titre du passage)
+_ARTICLE = re.compile(r"(?:\barticle|\bart\.?|\bfasl|الفصل|فصل)\s*(?:n[°o]\s*)?(\d{1,3}|[٠-٩]{1,3})(?!\d)", re.I)
+
+
+def articles_cites(texte: str) -> list[int]:
+    """Numéros d'articles cités dans la question (chiffres arabes ou indiens)."""
+    chiffres = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+    return sorted({int(m.group(1).translate(chiffres)) for m in _ARTICLE.finditer(texte or "")})
+
+
+def cle_de_groupe(c: dict) -> tuple:
+    """Un résultat par article : les morceaux d'un même article (même document, même titre de section)
+    ne prennent qu'une place ; une fiche FAQ ou une page web, une place chacune."""
+    if c.get("origine") == "cahier_charges":
+        return ("cahier_charges", c.get("origine_id"), (c.get("titre") or "").strip().lower())
+    return (c.get("origine"), c.get("origine_id"))
+
+
+def regrouper(resultats: list[dict]) -> list[dict]:
+    """Garde le meilleur passage de chaque groupe, dans l'ordre des scores."""
+    vus, gardes = set(), []
+    for c in resultats:
+        cle = cle_de_groupe(c)
+        if cle not in vus:
+            vus.add(cle)
+            gardes.append(c)
+    return gardes
 
 
 @lru_cache
@@ -171,6 +209,32 @@ def elargir(question_fr: str, question_originale: str | None = None) -> str:
     return question_fr + (" " + " ".join(sorted(ajouts)) if ajouts else "")
 
 
+_LIAISON_AVANT_LIEU = re.compile(r"(?:(?<!\w)(?:à|a|au|en|dans|de|du|fi|f|in|at|near|bi)|d'|في|ب)$", re.I)
+
+
+def sans_le_lieu(texte: str | None, code_zone: int) -> str | None:
+    """La question sans le nom de la zone (et son « à », « fi », « in » devant).
+
+    Une fois la zone connue, elle filtre déjà les passages ; laissée dans le texte, elle pèse plus
+    que le sujet : « revendre mon terrain a el krib » ressemblait d'abord à la présentation d'El Krib.
+    Renvoie le texte tel quel s'il ne reste rien.
+    """
+    if not texte:
+        return texte
+    try:
+        from donnees.entites import resoudre_lieux
+
+        lieux = [l for l in resoudre_lieux(texte) if l.get("code_zone") == code_zone and "debut" in l]
+    except Exception:  # noqa: BLE001
+        return texte
+    reste = texte
+    for l in sorted(lieux, key=lambda x: x["debut"], reverse=True):
+        avant = _LIAISON_AVANT_LIEU.sub("", reste[:l["debut"]].rstrip()) if reste[:l["debut"]].strip() else ""
+        reste = (avant.rstrip() + " " + reste[l["fin"]:].lstrip()).strip()
+    reste = re.sub(r"\s+([?!.,;:])", r"\1", re.sub(r"\s{2,}", " ", reste)).strip()
+    return reste if len(re.findall(r"\w+", reste)) >= 2 else texte
+
+
 def lieux_corriges(question_fr: str, question_originale: str | None = None) -> tuple[str, int | None]:
     """Question pour la recherche par mots-clés, lieux écrits sous leur nom officiel
     (« gaseline » → Kasserine), et code de la zone citée s'il y en a une.
@@ -212,14 +276,33 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
 
     glose = termes_francais(f"{question_fr} {question_originale or ''}")
     texte_mots = elargir(question_mots + (" " + " ".join(glose) if glose else ""), question_originale)
+    from donnees.indexation import vecteurs
+
+    poids_cfg = {"vecteurs": 1.0, "plein_texte": 1.0, "zone": 1.0, "article": 2.0} | (r.get("poids_rrf") or {})
     listes: list[list[int]] = []
+    poids: list[float] = []
+
+    def ajouter(liste: list[int], nature: str) -> None:
+        listes.append(liste)
+        poids.append(float(poids_cfg[nature]))
+
+    autre = bool(question_originale and question_originale.strip() != question_fr.strip())
+    # zone comprise dans la question : les vecteurs comparent le SUJET, sans le nom de la zone
+    sujet_fr, sujet_o = question_fr, question_originale
+    if zone_comprise is not None and zone_comprise == code_zone:
+        sujet_fr = sans_le_lieu(question_fr, code_zone)
+        sujet_o = sans_le_lieu(question_originale, code_zone) if autre else question_originale
     conn = connexion_lecture()
     with conn.cursor() as cur:
-        v_fr = vecteur(question_fr)
+        # une seule passe du modèle pour la question française et la question d'origine
+        if autre:
+            v_fr, v_o = vecteurs([sujet_fr, sujet_o])
+        else:
+            v_fr, v_o = vecteur(sujet_fr), None
         cur.execute(f"SELECT id, embedding <=> %s FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} "
                     f"ORDER BY embedding <=> %s LIMIT %s", (v_fr, *params, v_fr, candidats))
         lignes = cur.fetchall()
-        listes.append([i for i, _ in lignes])
+        ajouter([i for i, _ in lignes], "vecteurs")
         confiance = 1 - lignes[0][1] if lignes else None
 
         # plein texte en OU : « lot & industriel & sfax » devient « lot | industriel | sfax »
@@ -228,34 +311,42 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
                        to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
                 WHERE tsv @@ q AND {filtre} ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
             (texte_mots, *params, candidats))
-        listes.append([i for (i,) in cur.fetchall()])
+        ajouter([i for (i,) in cur.fetchall()], "plein_texte")
 
-        v_o = None
-        if question_originale and question_originale.strip() != question_fr.strip():
-            v_o = vecteur(question_originale)
+        if autre:
             cur.execute(
                 f"""SELECT id, LEAST(embedding <=> %s, coalesce(embedding_orig <=> %s, 2)) AS d
                     FROM dalila.chunks WHERE embedding IS NOT NULL AND {filtre} ORDER BY d LIMIT %s""",
                 (v_o, v_o, *params, candidats))
             lignes = cur.fetchall()
-            listes.append([i for i, _ in lignes])
+            ajouter([i for i, _ in lignes], "vecteurs")
             if lignes:
                 confiance = max(confiance or 0, 1 - lignes[0][1])
 
         if code_zone is not None:
             # priorité aux passages de la zone demandée (son cahier des charges, sa fiche) :
             # deux listes de plus, limitées à la zone, s'ajoutent dans la fusion
-            cur.execute("SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND code_zone = %s "
+            # passages DE la zone et passages qui la NOMMENT (page web, FAQ : table chunk_zones)
+            dans_zone = ("id IN (SELECT chunk_id FROM dalila.chunk_zones WHERE code_zone = %s) "
+                         "AND nature <> 'sommaire'")
+            cur.execute(f"SELECT id FROM dalila.chunks WHERE embedding IS NOT NULL AND {dans_zone} "
                         "ORDER BY embedding <=> %s LIMIT %s", (code_zone, v_fr, candidats))
-            listes.append([i for (i,) in cur.fetchall()])
+            ajouter([i for (i,) in cur.fetchall()], "zone")
             cur.execute(
-                """SELECT id FROM dalila.chunks,
+                f"""SELECT id FROM dalila.chunks,
                        to_tsquery('french', replace(plainto_tsquery('french', %s)::text, '&', '|')) q
-                   WHERE tsv @@ q AND code_zone = %s ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
+                   WHERE tsv @@ q AND {dans_zone} ORDER BY ts_rank_cd(tsv, q) DESC LIMIT %s""",
                 (texte_mots, code_zone, candidats))
-            listes.append([i for (i,) in cur.fetchall()])
+            ajouter([i for (i,) in cur.fetchall()], "plein_texte")
+            # article cité par son numéro (« article 12 du cahier ») : ses passages d'abord
+            numeros = articles_cites(f"{question_fr} {question_originale or ''}")
+            if numeros:
+                motif = r"(article|art\.?)\s*(" + "|".join(map(str, numeros)) + r")\M"
+                cur.execute(f"SELECT id FROM dalila.chunks WHERE {dans_zone} AND titre ~* %s ORDER BY id LIMIT %s",
+                            (code_zone, motif, candidats))
+                ajouter([i for (i,) in cur.fetchall()], "article")
 
-        scores = fusion_rrf(listes, r["k_rrf"])
+        scores = fusion_rrf(listes, r["k_rrf"], poids)
         avec_reranker = bool(r.get("reranker")) and (reranker_par_defaut() if reranker is None else reranker)
         # sans reranker (CPU) : reclassement léger des mêmes candidats, sans modèle de plus
         avec_leger = not avec_reranker and (r.get("reclassement_leger", True) if leger is None else leger)
@@ -277,12 +368,14 @@ def rechercher_documents(question_fr: str, question_originale: str | None = None
         c["verdict"] = verdict
         c["citation"] = citation(c)
         c["url_page"] = lien_page(c)
+        if c.get("extrait_le") is not None:
+            c["extrait_le"] = c["extrait_le"].isoformat()
         resultats.append(c)
     if avec_reranker:
         resultats = reclasser(question_fr, resultats, code_zone)
     elif avec_leger:
         resultats = reclasser_leger(texte_mots, resultats, code_zone)
-    return resultats[:k]
+    return regrouper(resultats)[:k]
 
 
 def prechauffer() -> dict:
@@ -307,12 +400,13 @@ def rechercher(q: str, k: int = 5, question_originale: str | None = None,
                code_zone: int | None = None) -> list[dict]:
     """Interface attendue par l'agent P3 (agent.agent.rechercher, tâche M2) : morceaux avec leur source.
 
-    Renvoie [{"texte", "source", "url", "url_page", "page", "origine", "code_zone", "score"}] ;
+    Renvoie [{"texte", "source", "url", "url_page", "page", "origine", "code_zone", "score", "document_id",
+              "fichier", "source_officielle", "extrait_le", "statut_validation"}] ;
     `source` est la citation lisible (« CC-Gabes-2005.pdf — Article 11 … (p. 34) », « FAQ AFI »…).
     """
     return [{"texte": r["texte"], "source": r["citation"], "url": r["url"], "url_page": r["url_page"],
              "page": r["page_debut"], "origine": r["origine"], "code_zone": r["code_zone"], "score": r["score"],
-             "confiance": r["confiance"], "verdict": r["verdict"]}
+             "confiance": r["confiance"], "verdict": r["verdict"], **{x: r.get(x) for x in PROVENANCE}}
             for r in rechercher_documents(q, question_originale, code_zone, k=k)]
 
 

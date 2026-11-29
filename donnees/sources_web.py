@@ -124,8 +124,9 @@ def actualiser(toutes: bool = False, lire=lire_url) -> dict:
                         "maj = now() WHERE id = %s", (texte, titre, ident))
             bilan["lues"] += 1
         if bilan["lues"]:
-            from donnees.decoupage import decouper_sources
+            from donnees.decoupage import decouper_sources, relier_zones
             bilan["chunks"] = decouper_sources(cur)
+            relier_zones(cur)
     if bilan["chunks"]:
         try:
             from donnees.indexation import indexer_tout

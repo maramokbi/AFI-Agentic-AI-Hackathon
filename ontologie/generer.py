@@ -13,7 +13,16 @@ Contenu :
 - les libellés officiels traduits (langue/choix.csv, langue/termes.csv) en skos:prefLabel ;
 - les 8 services de l'AFI et leurs fiches de la FAQ (connaissances 12 à 25) ;
 - les secteurs, l'organisme qui en est chargé et la page officielle qui le dit ;
-- les zones visibles sur la carte : gouvernorat, prix, surface, distance à chaque commodité.
+- les zones visibles sur la carte : gouvernorat, prix, surface, distance à chaque commodité ;
+- les cahiers des charges de ces zones (fichier, adresse officielle, statut OCR) et les fiches de la FAQ.
+
+Correspondance avec PostgreSQL : chaque ressource tirée de la base a une URI construite sur sa clé
+primaire et porte cette clé en propriété (dal:Zone_931009 → dal:codeZone 931009 = dalila.zones.code_zone ;
+dal:Gouvernorat_9 → dal:idGouvernorat 9 ; dal:Document_63 → dal:idDocument 63 ;
+dal:Fiche_14 → dal:idConnaissance 14). ontologie/verifier.py contrôle cette correspondance.
+
+Version : VERSION ci-dessous (à augmenter quand les classes ou les propriétés changent) ;
+date de génération : dcterms:modified de l'ontologie.
 
 Les faits viennent des données ou d'une page officielle citée (dal:source) : rien n'est ajouté à la main
 sans sa source.
@@ -24,12 +33,16 @@ import csv
 import sys
 from pathlib import Path
 
-from rdflib import OWL, RDF, RDFS, SKOS, XSD, BNode, Graph, Literal, Namespace, URIRef
+from datetime import datetime, timezone
+
+from rdflib import DCTERMS, OWL, RDF, RDFS, SKOS, XSD, BNode, Graph, Literal, Namespace, URIRef
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parent
 FICHIER = ICI / "dalila.ttl"
 DAL = Namespace("https://dalila.afi.tn/ontologie#")
+ONTOLOGIE = URIRef(str(DAL).rstrip("#"))
+VERSION = "1.1.0"   # 1.0.0 : concepts, zones, commodités ; 1.1.0 : clés PostgreSQL, documents, fiches FAQ
 
 # Langue + écriture des formes du lexique (BCP 47)
 ETIQUETTES = {("arabizi", "tn"): "ar-Latn-TN", ("arabizi", "dz"): "ar-Latn-DZ", ("arabizi", "ly"): "ar-Latn-LY",
@@ -47,6 +60,8 @@ CLASSES = {
     "Incitation": ("Concept", "Incitation"), "Financement": ("Concept", "Financement"),
     "Prix": ("Concept", "Prix"), "Surface": ("Concept", "Surface"), "Projet": ("Concept", "Projet"),
     "Proximite": (None, "Distance d'une zone à une commodité"),
+    "Document": ("Concept", "Document officiel"), "CahierDesCharges": ("Document", "Cahier des charges"),
+    "FicheFAQ": ("Concept", "Fiche de la base de connaissances"),
 }
 # Commodités : nom de classe → (concept P1 ou None, type dans dalila.v_commodites, libellé de termes.csv)
 COMMODITES = {
@@ -89,6 +104,8 @@ SECTEURS = {
 }
 DEMARCHES = {"Documents": "Demarche:Documents", "Procedure": "Demarche:Procedure",
              "Acquisition": "Demarche:Acquisition", "EncheresDemarche": "Demarche:Encheres"}
+LIBELLES_DEMARCHES = {"Documents": "Documents à fournir", "Procedure": "Procédure",
+                      "Acquisition": "Acquisition d'un lot", "EncheresDemarche": "Participation aux enchères"}
 
 
 def _csv(nom: str) -> list[dict]:
@@ -113,10 +130,14 @@ def concepts(g: Graph) -> dict[str, URIRef]:
     """Classes, individus et formes du lexique. Renvoie {concept P1: ressource}."""
     g.bind("dal", DAL)
     g.bind("skos", SKOS)
-    onto = URIRef(str(DAL).rstrip("#"))
+    g.bind("dcterms", DCTERMS)
+    onto = ONTOLOGIE
     g.add((onto, RDF.type, OWL.Ontology))
     g.add((onto, RDFS.label, Literal("Ontologie de Dalila, l'assistante de l'AFI", lang="fr")))
     g.add((onto, RDFS.comment, Literal("Générée par ontologie/generer.py depuis le lexique et la base.", lang="fr")))
+    g.add((onto, OWL.versionInfo, Literal(VERSION)))
+    g.add((onto, OWL.versionIRI, URIRef(f"{onto}/{VERSION}")))
+    g.add((onto, DCTERMS.modified, Literal(datetime.now(timezone.utc).replace(microsecond=0), datatype=XSD.dateTime)))
 
     for nom, (mere, libelle) in CLASSES.items():
         g.add((DAL[nom], RDF.type, OWL.Class))
@@ -137,6 +158,7 @@ def concepts(g: Graph) -> dict[str, URIRef]:
     for nom, concept in DEMARCHES.items():
         g.add((DAL[nom], RDF.type, OWL.Class))
         g.add((DAL[nom], RDFS.subClassOf, DAL.Demarche))
+        g.add((DAL[nom], SKOS.prefLabel, Literal(LIBELLES_DEMARCHES[nom], lang="fr")))
         par_concept[concept] = DAL[nom]
 
     for nom, libelle in ORGANISMES.items():
@@ -183,18 +205,24 @@ def concepts(g: Graph) -> dict[str, URIRef]:
     for nom, domaine, portee, genre in [
         ("dansGouvernorat", "Zone", "Gouvernorat", OWL.ObjectProperty),
         ("aProximite", "Zone", "Proximite", OWL.ObjectProperty),
-        ("commodite", "Proximite", "Commodite", OWL.ObjectProperty),
+        ("versCommodite", "Proximite", "Commodite", OWL.ObjectProperty),
         ("relevDe", "Secteur", "Organisme", OWL.ObjectProperty),
         ("commoditeUtile", "Secteur", "Commodite", OWL.ObjectProperty),
         ("fourniPar", "ServiceAFI", "Organisme", OWL.ObjectProperty),
         ("codeZone", "Zone", None, OWL.DatatypeProperty), ("prixM2", "Zone", None, OWL.DatatypeProperty),
         ("superficieM2", "Zone", None, OWL.DatatypeProperty), ("devRegional", "Zone", None, OWL.DatatypeProperty),
         ("lotsDisponibles", "Zone", None, OWL.DatatypeProperty),
-        ("distanceKm", "Proximite", None, OWL.DatatypeProperty), ("etat", "Proximite", None, OWL.DatatypeProperty), ("lieu", "Proximite", None, OWL.DatatypeProperty),
+        ("distanceKm", "Proximite", None, OWL.DatatypeProperty), ("etat", "Proximite", None, OWL.DatatypeProperty), ("nomLieu", "Proximite", None, OWL.DatatypeProperty),
         ("fiche", "ServiceAFI", None, OWL.DatatypeProperty), ("ficheLiee", "ServiceAFI", None, OWL.DatatypeProperty),
         ("motCle", "ServiceAFI", None, OWL.DatatypeProperty), ("designePar", "ServiceAFI", None, OWL.DatatypeProperty),
         ("conceptP1", None, None, OWL.DatatypeProperty), ("questionDocuments", "Secteur", None, OWL.DatatypeProperty),
         ("source", None, None, OWL.DatatypeProperty),
+        ("idGouvernorat", "Gouvernorat", None, OWL.DatatypeProperty),
+        ("aCahierDesCharges", "Zone", "CahierDesCharges", OWL.ObjectProperty),
+        ("idDocument", "Document", None, OWL.DatatypeProperty), ("fichier", "Document", None, OWL.DatatypeProperty),
+        ("statutOCR", "Document", None, OWL.DatatypeProperty), ("nbPages", "Document", None, OWL.DatatypeProperty),
+        ("aFicheFAQ", "ServiceAFI", "FicheFAQ", OWL.ObjectProperty),
+        ("idConnaissance", "FicheFAQ", None, OWL.DatatypeProperty),
     ]:
         g.add((DAL[nom], RDF.type, genre))
         if domaine:
@@ -212,9 +240,10 @@ def donnees_de_la_base(g: Graph) -> int:
     cur.execute("SELECT id, nom_fr, nom_ar FROM dalila.gouvernorats")
     gouvernorats = {}
     for ident, nom_fr, nom_ar in cur.fetchall():
-        ressource = DAL[f"Gouvernorat_{_ident(nom_fr)}"]
+        ressource = DAL[f"Gouvernorat_{ident}"]          # URI = clé primaire de dalila.gouvernorats
         gouvernorats[ident] = ressource
         g.add((ressource, RDF.type, DAL.Gouvernorat))
+        g.add((ressource, DAL.idGouvernorat, Literal(int(ident), datatype=XSD.integer)))
         g.add((ressource, SKOS.prefLabel, Literal(nom_fr, lang="fr")))
         if nom_ar:
             g.add((ressource, SKOS.prefLabel, Literal(nom_ar, lang="ar")))
@@ -247,13 +276,43 @@ def donnees_de_la_base(g: Graph) -> int:
         p = BNode()
         g.add((DAL[f"Zone_{code}"], DAL.aProximite, p))
         g.add((p, RDF.type, DAL.Proximite))
-        g.add((p, DAL.commodite, DAL[par_type[type_]]))
+        g.add((p, DAL.versCommodite, DAL[par_type[type_]]))
         if distance is not None:
             g.add((p, DAL.distanceKm, Literal(distance, datatype=XSD.decimal)))
         if valeur:
             g.add((p, DAL.etat, Literal(valeur, lang="fr")))
         if lieu:
-            g.add((p, DAL.lieu, Literal(lieu)))
+            g.add((p, DAL.nomLieu, Literal(lieu)))
+
+    # Cahiers des charges des zones visibles (seulement ceux dont le fichier existe)
+    cur.execute("""SELECT d.id, d.code_zone, coalesce(d.nom_original, d.fichier), d.url_publique, d.statut, d.nb_pages
+                   FROM dalila.documents d JOIN dalila.zones z USING (code_zone)
+                   WHERE z.visible_carte AND d.actif AND d.type = 'cahier_charges'
+                     AND d.statut NOT IN ('fichier_absent', 'nouveau')""")
+    for ident, code, fichier, url, statut, pages in cur.fetchall():
+        d = DAL[f"Document_{ident}"]
+        g.add((d, RDF.type, DAL.CahierDesCharges))
+        g.add((d, DAL.idDocument, Literal(int(ident), datatype=XSD.integer)))
+        g.add((d, SKOS.prefLabel, Literal(fichier, lang="fr")))
+        g.add((d, DAL.fichier, Literal(fichier)))
+        g.add((d, DAL.statutOCR, Literal(statut)))
+        if pages:
+            g.add((d, DAL.nbPages, Literal(int(pages), datatype=XSD.integer)))
+        if url and url.startswith(("http://", "https://")):
+            g.add((d, DAL.source, Literal(url, datatype=XSD.anyURI)))
+        g.add((DAL[f"Zone_{code}"], DAL.aCahierDesCharges, d))
+
+    # Fiches de la FAQ citées par les services
+    fiches = sorted({f for _, _, liste, _ in SERVICES.values() for f in liste})
+    cur.execute("SELECT id, question FROM dalila.connaissances WHERE actif AND id = ANY(%s)", (fiches,))
+    for ident, question in cur.fetchall():
+        f = DAL[f"Fiche_{ident}"]
+        g.add((f, RDF.type, DAL.FicheFAQ))
+        g.add((f, DAL.idConnaissance, Literal(int(ident), datatype=XSD.integer)))
+        g.add((f, SKOS.prefLabel, Literal(question.strip(), lang="fr")))
+        for nom, (_, _, liste, _) in SERVICES.items():
+            if ident in liste:
+                g.add((DAL[nom], DAL.aFicheFAQ, f))
     return len(zones)
 
 

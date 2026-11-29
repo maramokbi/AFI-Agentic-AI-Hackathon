@@ -9,6 +9,7 @@ Test      : http://localhost:8000/docs
 """
 
 import collections
+import time
 import contextlib
 import itertools
 import logging
@@ -155,6 +156,12 @@ def _prechauffer() -> None:
         resoudre_lieux("préchauffage")
     except Exception as erreur:
         journal.warning("noms de lieux non chargés : %s", erreur)
+    try:   # ontologie (rdflib) : 0,4 s de chargement et 0,25 s pour la première requête, une seule fois
+        from ontologie import requetes
+        requetes.graphe()
+        requetes.secteur("Secteur:Peche")
+    except Exception as erreur:
+        journal.warning("ontologie non chargée : %s", erreur)
     if agent.RECHERCHE_DOCUMENTS:
         try:
             from donnees.recherche import prechauffer
@@ -271,6 +278,7 @@ def _chatbot(demande: Demande) -> Reponse:
     Sinon, voie complète : normaliser() avec le modèle, puis l'agent.
     """
     historique = [{"role": h.role, "content": h.content} for h in demande.history]
+    agent.DEBUT_QUESTION.set(time.perf_counter())   # budget de 35 s du modèle (BNF2), compté d'ici
 
     # Base de P2 arrêtée : sans données, ni les outils ni le modèle ne peuvent répondre juste.
     # Message honnête tout de suite (audit du 28/11 : une question attendait plus de 400 s).

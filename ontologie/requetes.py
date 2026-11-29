@@ -117,7 +117,7 @@ def zones_proches(commodite: str, km_max: float, gouvernorat: Optional[str] = No
             ?z a dal:Zone ; dal:codeZone ?code ; skos:prefLabel ?zone ; dal:aProximite ?p ;
                dal:dansGouvernorat ?g .
             ?g skos:prefLabel ?gouvernorat .
-            ?p dal:commodite dal:{re.sub(r'[^A-Za-z]', '', commodite)} ; dal:distanceKm ?distance .
+            ?p dal:versCommodite dal:{re.sub(r'[^A-Za-z]', '', commodite)} ; dal:distanceKm ?distance .
             FILTER(lang(?zone) = "fr" && lang(?gouvernorat) = "fr" && ?distance <= ?km)
             {filtre_gouv}
         }} ORDER BY ?distance ?code"""

@@ -195,7 +195,7 @@ def _traduction_valide(masque: str, traduction: str, arabizi: bool) -> bool:
 
 
 RACINE = Path(__file__).resolve().parent.parent
-DELAI_S = 60
+DELAI_S = 20   # un appel au modèle plus long ferait dépasser les 35 s de BNF2 : texte resté en français
 # Traductions déjà faites par le modèle (texte libre seulement) : une fiche n'est traduite qu'une
 # fois par langue. Fichier local, hors Git (voir .gitignore).
 CACHE_TRADUCTIONS = Path(__file__).with_name("traductions_cache.json")
@@ -266,6 +266,70 @@ def modele_dialecte() -> str | None:
     Exemples à essayer : ESPRIT-Derja-Qwen3-8B-v2, Labess-7b-chat (cités par le cahier des charges).
     """
     return (_config()["redaction"].get("modele_dialecte") or "").strip() or None
+
+
+PARAGRAPHES_MAX = 2        # paragraphes libres traduits par réponse (un appel au modèle chacun)
+EXTRAIT_LONG = 200         # au-delà : extrait de document, traduit seulement si redaction.traduire_extraits
+BUDGET_TRADUCTION_S = 20   # au-delà, les paragraphes restants gardent leur texte original
+
+
+def _paragraphes(libres: list[int]) -> list[list[int]]:
+    """Lignes libres contiguës regroupées : un extrait de document = un paragraphe."""
+    groupes: list[list[int]] = []
+    for i in libres:
+        if groupes and i == groupes[-1][-1] + 1:
+            groupes[-1].append(i)
+        else:
+            groupes.append([i])
+    return groupes
+
+
+def traduire_paragraphes(lignes: list[str], libres: list[int], lang: str, ecriture: str) -> list[str]:
+    """Traduit le texte libre (extrait de document, de fiche) paragraphe par paragraphe.
+
+    Avant : toutes les lignes libres partaient en un bloc, et la traduction était rejetée dès que le
+    modèle fusionnait deux lignes — après 10 à 41 s d'attente, l'extrait restait en français
+    (mesuré le 29/11 sur 40 questions). Maintenant : chaque paragraphe est traduit d'un seul tenant
+    (une ligne en sortie, donc rien à réaligner), deux au plus, dans un budget de temps. Un paragraphe
+    non traduit garde son texte original, précédé d'une mention traduite : jamais de chiffre modifié.
+    """
+    import time
+
+    debut = time.perf_counter()
+    lignes = list(lignes)
+    retirer: set[int] = set()
+    for n, groupe in enumerate(_paragraphes(libres)):
+        bloc = " ".join(lignes[i].strip() for i in groupe)
+        traduit = _cache().get(lang + chr(10) + bloc)      # déjà traduit une fois : gratuit
+        extrait_long = len(bloc) > EXTRAIT_LONG
+        if (traduit is None and (traduire_extraits() or not extrait_long) and n < PARAGRAPHES_MAX
+                and time.perf_counter() - debut < BUDGET_TRADUCTION_S):
+            traduit = _traduire_libre(bloc, lang, ecriture)
+        if traduit and "\n" not in traduit.strip():
+            lignes[groupe[0]] = traduit.strip()
+            retirer |= set(groupe[1:])
+        elif extrait_long:
+            # extrait laissé dans sa langue : on le dit dans la langue du visiteur
+            mention = _phrase("extrait_original", lang)
+            if mention:
+                lignes[groupe[0]] = f"{mention}\n{lignes[groupe[0]]}"
+    return [l for i, l in enumerate(lignes) if i not in retirer]
+
+
+def traduire_extraits() -> bool:
+    """redaction.traduire_extraits de config.yaml (false par défaut : trop lent sans carte graphique)."""
+    return bool(_config()["redaction"].get("traduire_extraits", False))
+
+
+def _phrase(cle: str, lang: str) -> str | None:
+    """Phrase fixe de langue/phrases.csv par sa clé, dans la langue demandée."""
+    chemin = Path(__file__).with_name("phrases.csv")
+    try:
+        with open(chemin, encoding="utf-8", newline="") as f:
+            ligne = next((l for l in csv.DictReader(f) if l["cle"] == cle), None)
+    except OSError:
+        return None
+    return (ligne or {}).get(lang) or None
 
 
 def _traduire(texte_masque: str, lang: str, ecriture: str) -> str | None:
@@ -446,11 +510,7 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
         texte, libres = phrases_langue(masque, cible)
         lignes = texte.split("\n")
         if libres:
-            bloc = "\n".join(lignes[i] for i in libres)
-            traduit = _traduire_libre(bloc, cible, ecriture_cible)
-            if traduit and traduit.count("\n") == bloc.count("\n"):
-                for i, ligne in zip(libres, traduit.split("\n")):
-                    lignes[i] = ligne
+            lignes = traduire_paragraphes(lignes, libres, cible, ecriture_cible)
         texte = "\n".join(lignes)
         if sorted(_REPERE.findall(texte)) != sorted(reperes):
             return message_fr

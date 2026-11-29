@@ -17,6 +17,7 @@ import contextvars
 import importlib.util
 import json
 import re
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Optional
@@ -53,6 +54,8 @@ def reglages_modele() -> dict:
 
 
 TOURS_MAX = 3               # au-delà, la réponse dépasse 35 s sur un PC sans carte graphique
+BUDGET_REPONSE_S = 35      # BNF2 : temps de réponse à l'écrit ; on garde une marge pour la rédaction
+MARGE_REDACTION_S = 4
 DELAI_OLLAMA_S = 30
 # Réponses courtes et stables : Qwen n'écrit qu'une ou deux phrases, les listes sont du code.
 # num_ctx réduit : les consignes et les outils tiennent largement dans 4096 jetons.
@@ -365,6 +368,56 @@ def _extrait(texte: Any, longueur: int = EXTRAIT_MAX) -> str:
     return coupe[:fin + 1].rstrip(" ;,") + " …"
 
 
+def extrait_pertinent(texte: Any, question: str, longueur: int = EXTRAIT_MAX) -> str:
+    """La partie du passage qui répond à la question, et non ses premières lignes.
+
+    Un article de cahier des charges dépasse souvent 600 caractères : la phrase sur la hauteur peut être
+    à la fin. Chaque ligne est notée par les mots de la question qu'elle contient (racines de 6 lettres,
+    mots français du glossaire pour une question en tunisien ou en anglais) ; on garde le titre de
+    l'article puis une fenêtre autour de la meilleure ligne. Aucun modèle : moins d'1 ms.
+    """
+    propre = _extrait(texte, 10 ** 6)
+    if len(propre) <= longueur or not question:
+        return _extrait(propre, longueur)
+    from donnees.glossaire import termes_francais
+    from donnees.recherche import _racines
+
+    voulus = _racines(f"{question} {' '.join(termes_francais(question))}")
+    lignes = propre.split("\n")
+    est_titre = len(lignes) > 1 and len(lignes[0]) < 160 and bool(
+        re.match(r"[#*\s]*(article|art\.|titre|chapitre|section|\d)", lignes[0], re.I))
+    notes = [len(voulus & _racines(l)) for l in lignes]
+    candidates = range(1 if est_titre else 0, len(lignes))   # le titre est toujours gardé, jamais choisi
+    meilleure = max(candidates, key=lambda i: (notes[i], -i))
+    if not voulus or notes[meilleure] == 0:
+        return _extrait(propre, longueur)
+    titre = lignes[0] if est_titre else ""
+    debut, fin = meilleure, meilleure + 1
+    taille = len(titre) + len(lignes[meilleure])
+    # on élargit vers la suite d'abord (la règle suit souvent la ligne qui nomme le sujet), puis vers l'avant
+    while True:
+        suite = len(lignes[fin]) + 1 if fin < len(lignes) else None
+        avant = len(lignes[debut - 1]) + 1 if debut > (1 if titre else 0) else None
+        if suite is not None and taille + suite <= longueur:
+            taille += suite
+            fin += 1
+        elif avant is not None and taille + avant <= longueur:
+            taille += avant
+            debut -= 1
+        else:
+            break
+    corps = "\n".join(lignes[debut:fin])
+    if len(corps) > longueur:
+        corps = _extrait(corps, longueur)
+    morceaux = [titre] if titre else []
+    if debut > (1 if titre else 0):
+        morceaux.append("…")
+    morceaux.append(corps)
+    if fin < len(lignes) and not corps.endswith("…"):
+        morceaux.append("…")
+    return "\n".join(morceaux)
+
+
 def _source_lisible(passage: dict) -> str:
     """« FAQ officielle de l'AFI » pour une fiche, sinon la citation (« CC-....pdf — Article 10 ... (p. 39) »)."""
     if passage.get("source_libelle"):
@@ -383,10 +436,12 @@ def gabarit_documents(resultat: dict) -> str:
     if resultat.get("verdict") == "hors_sujet" or not passages:
         return ""   # « je n'ai pas trouvé » et le contact de l'AFI s'appliquent
     blocs = ["Information à confirmer auprès de l'AFI :"] if resultat.get("verdict") == "incertain" else []
+    q = _QUESTION.get() or {}
+    question = f"{q.get('question_fr') or ''} {q.get('question_originale') or ''}".strip()
     for p in passages[:PASSAGES_AFFICHES]:
         lien = f" [[PDF:{p['url_page']}:page {p['page']}]]" if p.get("url_page") and p.get("page") else (
             f" [[PDF:{p['url_page']}:document]]" if p.get("url_page") else "")
-        blocs.append(f"{_extrait(p.get('texte'))}\nSource : {_source_lisible(p)}{lien}")
+        blocs.append(f"{extrait_pertinent(p.get('texte'), question)}\nSource : {_source_lisible(p)}{lien}")
     return "\n\n".join(blocs) + "\n[[CHOIX:Contacter l'AFI]]"
 
 
@@ -872,6 +927,8 @@ def _service(nom: str) -> dict:
 
 # Question en cours (française et telle qu'écrite par le visiteur), pour compléter les outils.
 _QUESTION: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("question_dalila_agent", default=None)
+# Instant d'arrivée de la question (time.perf_counter), posé par l'API : budget de temps du modèle
+DEBUT_QUESTION: contextvars.ContextVar[Optional[float]] = contextvars.ContextVar("debut_question_dalila", default=None)
 
 
 def _completer_documents(arguments: Any) -> dict:
@@ -1094,6 +1151,14 @@ def reponse_par_les_outils(message: str, concepts: Optional[list[str]] = None) -
         return route | {"comprehension": comp.model_dump(include={"intention", "confiance", "source_intention"})}
     if route and any(gabarit(n, r) for n, r in route):
         return _composer("", route) | {"comprehension": comp.model_dump(include={"intention", "confiance", "source_intention"})}
+    # Recherche avant rédaction (comme Rafik) : un passage sûr des documents répond sans le modèle,
+    # qui coûte 25 à 35 s sur ce PC (normalisation puis un tour d'outils). Seulement « pertinent » :
+    # une source incertaine laisse la main au modèle.
+    # un lieu seul ne suffit pas (« What is the weather in Tunis today? ») : un mot ou un concept du domaine
+    du_domaine = bool(_DOMAINE.search(message)) or any(not c.startswith(("Lieu:", "Surface:")) for c in concepts or [])
+    documents = _documents(message) if du_domaine else []
+    if documents and documents[0][1].get("verdict") == "pertinent":
+        return _composer("", documents) | {"comprehension": {"source_intention": "recherche"}}
     return None
 
 
@@ -1135,7 +1200,15 @@ def _repondre(message: str, history: Optional[list[dict]] = None,
     appels: list[tuple[str, dict]] = []   # (nom de l'outil, résultat)
     texte = ""
 
+    debut = DEBUT_QUESTION.get() or time.perf_counter()   # l'API le pose à l'arrivée de la question
+    duree_tour = 0.0
     for tour in range(1, TOURS_MAX + 1):
+        # Un tour de plus dépasserait le budget (un tour dure 25 à 30 s sans carte graphique) :
+        # on répond avec ce que les outils ont déjà donné, ou avec les filets plus bas.
+        ecoule = time.perf_counter() - debut
+        if tour > 1 and ecoule + duree_tour > BUDGET_REPONSE_S - MARGE_REDACTION_S:
+            break
+        debut_tour = time.perf_counter()
         try:
             with chrono.mesurer(f"llm tour {tour}"):
                 reponse = client.chat(
@@ -1148,6 +1221,7 @@ def _repondre(message: str, history: Optional[list[dict]] = None,
                 break   # un outil a déjà répondu : on répond avec le gabarit seul
             return reponse_degradee(message, concepts)
 
+        duree_tour = time.perf_counter() - debut_tour
         demandes = reponse.message.tool_calls or []
         if not demandes:
             texte = (reponse.message.content or "").strip()

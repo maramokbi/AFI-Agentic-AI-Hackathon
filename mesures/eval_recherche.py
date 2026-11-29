@@ -39,8 +39,11 @@ CAS = [
     ("places de stationnement exigées", None, 932112,
      lambda r: r["code_zone"] == 932112 and "stationnement" in r["texte"].lower()),
     # --- questions difficiles : reformulées, sans les mots exacts du document ---
+    # Ras El Marj (932119) : « morcellement » n'apparaît que dans son SOMMAIRE et « division » dans
+    # « division du territoire en zones » (hors sujet). La règle qui répond est « Les opérations de
+    # lotissement : tout lot issu de lotissement… » (critère corrigé le 29/11/2026).
     ("puis-je diviser mon terrain en plusieurs parcelles", None, 932119,
-     lambda r: r["code_zone"] == 932119 and re.search(r"morcel|subdivis|division", r["texte"], re.I)),
+     lambda r: r["code_zone"] == 932119 and re.search(r"morcel|subdivis|op[ée]rations? de lotissement", r["texte"], re.I)),
     ("comment évacuer les eaux de mon usine", None, 932128,
      lambda r: r["code_zone"] == 932128 and re.search(r"eaux usées|rejet|assainissement", r["texte"], re.I)),
     ("quelle hauteur pour le mur qui entoure le terrain", None, 931803,
@@ -71,11 +74,22 @@ CAS += [
     ("how high can I build", None, 932119,
      lambda r: r["code_zone"] == 932119 and "hauteur" in r["texte"].lower()),
     ("can I split my land into several plots", None, 932119,
-     lambda r: r["code_zone"] == 932119 and re.search(r"morcel|subdivis|division", r["texte"], re.I)),
+     lambda r: r["code_zone"] == 932119 and re.search(r"morcel|subdivis|op[ée]rations? de lotissement", r["texte"], re.I)),
     ("9addech lazem nestanna bech nebda el bni", None, 932107,
      lambda r: r["code_zone"] == 932107 and re.search(r"délai", r["texte"], re.I)),
     ("البناية لازمها قداش بعيدة على الحيط", None, 931803,
      lambda r: r["code_zone"] == 931803 and re.search(r"retrait|recul|limite|cl[ôo]ture", r["texte"], re.I)),
+]
+
+
+# --- la zone est NOMMÉE dans la question (pas passée en paramètre) : son nom ne doit pas noyer le sujet ---
+CAS += [
+    ("est-ce que je peux revendre mon terrain a el krib", None, None,
+     lambda r: r["code_zone"] == 931803 and re.search(r"contrat de vente|cession|morcel|propri[ée]t[ée]", r["texte"], re.I)),
+    ("hauteur maximale fi el kreb", None, None,
+     lambda r: r["code_zone"] == 931803 and "hauteur" in r["texte"].lower()),
+    ("places de stationnement exigées à Korba", None, None,
+     lambda r: r["code_zone"] == 932112 and "stationnement" in r["texte"].lower()),
 ]
 
 
