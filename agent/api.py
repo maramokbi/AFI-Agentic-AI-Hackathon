@@ -270,6 +270,28 @@ def _reponse_de_secours(demande: Demande) -> Reponse:
     return Reponse(message=message, log_id=next(_numero_journal), source="regle", action=None, lang=lang)
 
 
+_ICI = re.compile(r"(\bici\b|cette zone|la zone affich|\bhere\b|this zone|هنا|هذه المنطقة|المنطقة هذي|المنطقة هاذي|"
+                  r"\bhna\b|\bhne\b|zone hedhi|el zone hethi|lmant9a hedhi|mant9a hedhi)", re.I)
+
+
+def _avec_zone_affichee(message: str, contexte: dict) -> str:
+    """Zone ouverte sur la carte (contexte.zone_id) + question qui la désigne (« ici », « هنا », « hna ») :
+    le nom de la zone est ajouté à la question, pour que les outils sachent de quelle zone il s'agit."""
+    zone_id = (contexte or {}).get("zone_id")
+    if not zone_id or not _ICI.search(message or ""):
+        return message
+    try:
+        from donnees.reglages import connexion
+        with connexion() as conn:
+            ligne = conn.execute("SELECT nom_fr, nom_ar FROM dalila.zones WHERE code_zone = %s", (int(zone_id),)).fetchone()
+    except Exception:
+        return message
+    if not ligne:
+        return message
+    nom = ligne[1] if re.search(r"[؀-ۿ]", message) and ligne[1] else ligne[0]
+    return f"{message} ({'منطقة' if re.search(r'[؀-ۿ]', message) else 'zone'} {nom})"
+
+
 def _chatbot(demande: Demande) -> Reponse:
     """normaliser() → agent → rediger().
 
@@ -291,6 +313,11 @@ def _chatbot(demande: Demande) -> Reponse:
     libelle_fr, lang_bouton = choix_en_francais(demande.message)
     if lang_bouton:
         demande = demande.model_copy(update={"message": libelle_fr})
+
+    # « quelles règles ici ? » avec une zone ouverte sur la carte : la zone est nommée dans la question
+    avec_zone = _avec_zone_affichee(demande.message, demande.contexte)
+    if avec_zone != demande.message:
+        demande = demande.model_copy(update={"message": avec_zone})
 
     # « et gaseline ? » après « des zones à Bizerte ? » : la question complète est reconstruite.
     question = question_de_suite(demande.message, historique) or demande.message

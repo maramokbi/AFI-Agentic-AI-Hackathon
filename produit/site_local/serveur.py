@@ -55,6 +55,30 @@ async def chatbot_du_site(requete: Request) -> JSONResponse:
     })
 
 
+STT_LOCAL = "http://127.0.0.1:8002/stt"   # Whisper (faster-whisper, carte graphique) : produit/api.py
+
+
+@app.post("/stt")
+async def dictee_whisper(requete: Request) -> JSONResponse:
+    """Relais de la dictée vers le Whisper local (port 8002) : la voix ne quitte pas le poste de l'AFI.
+    Le texte reconnu est renvoyé à la page, qui l'écrit dans le champ (modifiable avant envoi)."""
+    import httpx
+    corps = await requete.body()
+    genre = requete.headers.get("content-type", "audio/webm")
+    if not corps:
+        return JSONResponse({"ok": False, "erreur": "audio vide"}, status_code=400)
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            r = await client.post(STT_LOCAL, files={"file": ("dictee.webm", corps, genre.split(";")[0])})
+        if r.status_code != 200:
+            return JSONResponse({"ok": False, "erreur": r.text[:200]}, status_code=502)
+        d = r.json()
+        return JSONResponse({"ok": True, "texte": d.get("text", ""), "langue": d.get("language")})
+    except Exception as e:
+        logging.getLogger("dalila").warning("dictée Whisper indisponible : %s", e)
+        return JSONResponse({"ok": False, "erreur": "service de dictée indisponible"}, status_code=503)
+
+
 @app.post("/chatbot/avis")
 async def avis_du_site(requete: Request) -> JSONResponse:
     """Pouce levé ou baissé sous une réponse. Un avis négatif part dans les
