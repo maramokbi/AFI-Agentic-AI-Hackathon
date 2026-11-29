@@ -59,7 +59,10 @@ ALIAS = {
     "Nabeul": ["nabel", "nabeul", "nabil"],
     "Sidi Bouzid": ["sidi bouzaid", "sidibouzid", "sidi bozid", "sidi bouzid"],
     "Siliana": ["sliana", "silyana"],
-    "Sfax": ["sfa9s", "sfaks", "sfakes", "sfaqes", "sfaqs", "sfex", "sfakis"],
+    "Sfax": ["sfa9s", "sfaks", "sfakes", "sfaqes", "sfaqs", "sfex", "sfakis",
+             "اسفقس", "سفاقس", "صفاقص", "سفاكس", "اسفاقس"],   # orthographes entendues par la dictée (Whisper)
+    # Zones : orthographes des cahiers des charges (« CC-Tina-2003.pdf ») et variantes courantes
+    "THYNA": ["tina", "thina", "tyna", "thyna", "ثينة", "تينة", "طينه", "ثينه"],
     "Sousse": ["sousa", "soussa", "souse", "susa"],
     "Tataouine": ["tataouin", "tatawin", "tatouine", "tataween"],
     "Tozeur": ["touzer", "tozer", "touzeur"],
@@ -161,7 +164,8 @@ def _index(zones: Iterable[tuple]) -> list[dict]:
         code, nom_fr, nom_ar, gouv, visible = (list(z) + [None, None, True])[:5]
         lieu = {"type": "zone", "code_zone": int(code), "gouvernorat": gouv, "nom": nom_fr,
                 "visible": True if visible is None else bool(visible)}
-        for forme in (nom_fr, nom_ar, _sans_gouvernorat(nom_fr, gouv), _sans_gouvernorat(nom_ar or "", gouv)):
+        for forme in (nom_fr, nom_ar, _sans_gouvernorat(nom_fr, gouv), _sans_gouvernorat(nom_ar or "", gouv),
+                      *ALIAS.get(nom_fr, [])):   # alias d'une zone (« Tina », « ثينة » pour THYNA)
             if forme:
                 ajouter(forme, **lieu)
     return entrees

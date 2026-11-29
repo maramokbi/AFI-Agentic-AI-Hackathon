@@ -361,6 +361,9 @@ def _chatbot(demande: Demande) -> Reponse:
         from langue.reformuler import reformuler
         message = reformuler(demande.message, message, lang, resultat.get("source"), resultat.get("donnees"),
                              resultat.get("outils"))
+    # Estimation indicative du prix des lots proposés (surface × prix catalogue), calculée par le code
+    from langue.estimation import ajouter_estimation
+    message = ajouter_estimation(message, resultat.get("donnees"), lang)
     # Questions de suite cliquables (2 ou 3 boutons [[CHOIX:…]]), écrites par le code (langue/suites.py)
     from langue.suites import ajouter_suites
     message = ajouter_suites(demande.message, message, lang, resultat.get("outils"), resultat.get("source"))

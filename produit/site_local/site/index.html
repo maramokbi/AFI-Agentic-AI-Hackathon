@@ -111,6 +111,8 @@ window.afiNombre = function (n, maxDecimales) {
 .chat-sources .cs-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
 .chat-sources .cs-page { font-size: 11px; font-weight: 600; color: var(--blue, #1b5e9e); background: #eaf2fb;
   border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.chat-sources .cs-indispo { opacity: .6; cursor: not-allowed; background: #f3f4f6; }
+.chat-sources .cs-indispo .cs-page { color: #6b7280; background: #e5e7eb; font-weight: 500; }
 @keyframes cs-apparait { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* Questions pr\u00EAtes \u00E0 essayer (accueil du chat) */
 .cgp-essayer { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 640px; }
@@ -354,8 +356,14 @@ window.AfiDecoupage = (function () {
         const pageLib = langPage() === 'ar' ? 'ص.' : 'p.';
         const box = document.createElement('div');
         box.className = 'chat-sources';
-        box.innerHTML = `<div class="cs-titre">📚 ${titre}</div>` + liste.map(s =>
-            `<a class="cs-lien" href="${s.url}" target="_blank" rel="noopener" title="${s.url}">
+        // Sites officiels vérifiés hors service (29/11 : aucune réponse en HTTPS) : source citée, lien désactivé
+        const HORS_SERVICE = ['tunisieindustrie.nat.tn'];
+        const horsService = url => HORS_SERVICE.some(d => url.includes(d));
+        const indispo = langPage() === 'ar' ? 'الموقع غير متاح حاليا' : langPage() === 'en' ? 'site currently unavailable' : 'site momentanément indisponible';
+        box.innerHTML = `<div class="cs-titre">📚 ${titre}</div>` + liste.map(s => horsService(s.url)
+            ? `<span class="cs-lien cs-indispo" title="${indispo}"><span class="cs-ico">🔗</span><span class="cs-nom">${escapeHtml(s.nom)}</span>
+               <span class="cs-page">${indispo}</span></span>`
+            : `<a class="cs-lien" href="${s.url}" target="_blank" rel="noopener" title="${s.url}">
                <span class="cs-ico">${s.web ? '🔗' : '📄'}</span><span class="cs-nom">${escapeHtml(s.nom)}</span>
                ${s.page ? `<span class="cs-page">${pageLib} ${s.page}</span>` : ''}</a>`).join('');
         el.after(box);
@@ -7445,11 +7453,26 @@ function sendChatbot(msg, intent) {
     appendChatMsg(msg, 'user', 'chatbotMessages');
     chatHistory.push({ role: 'user', content: msg });
     const typingId = appendChatMsg(t('dalilaReflechit'), 'bot typing', 'chatbotMessages');   // attente visible (réponse jusqu'à 35 s)
+    // Étapes de Dalila pendant l'attente : comprendre → chercher (cahiers des charges, carte) → rédiger
+    const ETAPES = {
+        fr: ['🔎 Je comprends votre question…', '📚 Je cherche dans les cahiers des charges et la carte…', '✍️ Je rédige la réponse…'],
+        en: ['🔎 Understanding your question…', '📚 Searching the specifications and the map…', '✍️ Writing the answer…'],
+        ar: ['🔎 أفهم سؤالك…', '📚 أبحث في كراسات الشروط والخريطة…', '✍️ أحرّر الإجابة…'],
+    }[lang] || null;
+    let etape = 0;
+    const minuterieEtapes = ETAPES ? setInterval(() => {
+        const el = document.getElementById(typingId);
+        if (!el) return clearInterval(minuterieEtapes);
+        const cible = el.querySelector('.msg-text, .chat-text, p') || el;
+        if (etape < ETAPES.length) cible.textContent = ETAPES[etape++];
+    }, 1400) : null;
     const btn = document.getElementById('chatbotSend');
     btn.disabled = true;
+    window.AfiCarte?.effacer();   // halos de la réponse précédente retirés
 
     callChatbot(msg, chatHistory.slice(0, -1), (resp, err, logId, action) => {
         btn.disabled = false;
+        if (minuterieEtapes) clearInterval(minuterieEtapes);
         removeChatMsg(typingId, 'chatbotMessages');
         if (err) appendChatMsg((typeof err === 'string' && err) || t('desoleErreur'), 'bot', 'chatbotMessages');
         else {
