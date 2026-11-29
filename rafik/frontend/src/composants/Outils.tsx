@@ -3,14 +3,15 @@ import { FileSpreadsheet, Loader2, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { telecharger, type EtatChargement, suivreChargement } from "../api";
 import { useApp } from "../contexte";
+import { ouvrirImpression } from "./Impression";
 
-/** Imprime la page : la mise en page d'impression masque menus, panneau Rafik et boutons (voir styles.css). */
+/** Ouvre l'aperçu d'impression (orientation, en-tête AFI, graphiques, encre, note) ; voir Impression.tsx. */
 export function BoutonImprimer({ titre }: { titre?: string }) {
   const { langue } = useApp();
   return (
-    <button type="button" onClick={() => { const t = document.title; if (titre) document.title = titre; window.print(); document.title = t; }}
-      className="no-print inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-panel px-2.5 py-1.5 text-[13px] font-medium text-ink-2 hover:border-ink hover:text-ink"
-      title={langue === "ar" ? "طباعة" : "Imprimer"}>
+    <button type="button" onClick={() => ouvrirImpression(titre)}
+      className="no-print inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-panel px-2.5 py-1.5 text-[13px] font-medium text-ink-2 shadow-[var(--shadow-doux)] transition-colors hover:border-afi-2 hover:text-afi"
+      title={langue === "ar" ? "طباعة أو PDF" : "Imprimer ou enregistrer en PDF"}>
       <Printer size={15} /> {langue === "ar" ? "طباعة" : "Imprimer"}
     </button>
   );

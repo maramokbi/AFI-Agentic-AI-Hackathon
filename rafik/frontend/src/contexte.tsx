@@ -8,6 +8,8 @@ interface Ctx {
   article: { numero: number; date?: string; texte?: string } | null;
   ouvrirArticle: (numero: number, date?: string, texte?: string) => void; fermerArticle: () => void;
   chatOuvert: boolean; setChatOuvert: (b: boolean) => void;
+  /** Panneau de Rafik élargi (graphiques, longues réponses). */
+  chatLarge: boolean; setChatLarge: (b: boolean) => void;
   marcheCourant: string | null; setMarcheCourant: (r: string | null) => void;
   question: { texte: string; n: number } | null; poserQuestion: (texte: string) => void;
   version: number; rafraichir: () => void;
@@ -48,7 +50,8 @@ export function Fournisseur({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("rafik:deconnexion", surDeconnexion);
   }, []);
   const [article, setArticle] = useState<Ctx["article"]>(null);
-  const [chatOuvert, setChatOuvert] = useState(() => window.innerWidth >= 1280);
+  const [chatOuvert, setChatOuvert] = useState(false);
+  const [chatLarge, setChatLarge] = useState(false);
   const [marcheCourant, setMarcheCourant] = useState<string | null>(null);
   const [question, setQuestion] = useState<Ctx["question"]>(null);
   const [version, setVersion] = useState(0);
@@ -98,7 +101,7 @@ export function Fournisseur({ children }: { children: ReactNode }) {
     langue, setLangue, t: (c) => DICT[langue][c] ?? c,
     role, setRole: (r) => { definirRole(r); setRoleEtat(r); setVersion((v) => v + 1); },
     article, ouvrirArticle: (numero, date, texte) => setArticle({ numero, date, texte }), fermerArticle: () => setArticle(null),
-    chatOuvert, setChatOuvert, marcheCourant, setMarcheCourant,
+    chatOuvert, setChatOuvert, chatLarge, setChatLarge, marcheCourant, setMarcheCourant,
     question, poserQuestion: (texte) => { setChatOuvert(true); setQuestion({ texte, n: Date.now() }); },
     version, rafraichir: () => setVersion((v) => v + 1),
     jeux, miseAJour, fermerMiseAJour: () => setMiseAJour(null),
@@ -115,7 +118,7 @@ export function Fournisseur({ children }: { children: ReactNode }) {
     fermerSession: () => { sessionEmploye.effacer(); setSession(null); setChatOuvert(false); },
     notifier: (texte, ton = "succes") => setNotification({ texte, ton, n: Date.now() }),
     notification, visite, setVisite,
-  }), [langue, role, article, chatOuvert, marcheCourant, question, version, jeux, miseAJour, session, notification, visite]);
+  }), [langue, role, article, chatOuvert, chatLarge, marcheCourant, question, version, jeux, miseAJour, session, notification, visite]);
 
   return <C.Provider value={valeur}>{children}</C.Provider>;
 }

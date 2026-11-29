@@ -179,7 +179,108 @@ export function Textes() {
         </section>
       </div>
       <Calculateurs />
+      <CalculPenalites />
     </div>
+  );
+}
+
+const nombre = (s: string) => Number(s.replace(/\s/g, "").replace(",", ".")) || 0;
+const joursEntre = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
+
+/** Pénalités de retard (document AFI « غرامات التأخير ») : taux contractuel × montant HT × jours de retard,
+ *  plafonnées à 5 % du montant final HT. Calcul déterministe, chaque étape affichée. */
+function CalculPenalites() {
+  const { langue } = useApp();
+  const ar = langue === "ar";
+  const [mt, setMt] = useState("1 500 000");
+  const [mtFinal, setMtFinal] = useState("");
+  const [taux, setTaux] = useState("1000");
+  const [autre, setAutre] = useState("800");
+  const [mode, setMode] = useState<"jours" | "dates">("dates");
+  const [nbJours, setNbJours] = useState("45");
+  const [prevue, setPrevue] = useState("2026-09-30");
+  const [reelle, setReelle] = useState("2026-11-29");
+  const montantHT = nombre(mt);
+  const montantFinal = nombre(mtFinal) || montantHT;
+  const diviseur = taux === "autre" ? nombre(autre) : Number(taux);
+  const retard = Math.max(0, mode === "jours" ? Math.round(nombre(nbJours)) : joursEntre(prevue, reelle));
+  const brute = diviseur ? (montantHT / diviseur) * retard : 0;
+  const plafond = montantFinal * 0.05;
+  const appliquee = Math.min(brute, plafond);
+  const plafonne = brute > plafond;
+  const joursPlafond = montantHT && diviseur ? Math.floor(plafond / (montantHT / diviseur)) : 0;
+  const champ = "mt-1 w-full rounded-xl border border-line-2 bg-panel px-3 py-2 text-[14px] outline-none focus:border-afi-2";
+  return (
+    <section className="carte overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-[linear-gradient(90deg,var(--color-saffron-soft),transparent)] px-6 py-4">
+        <div>
+          <h2 className="text-[17px] font-bold text-ink">{ar ? "احتساب غرامات التأخير" : "Calcul des pénalités de retard"}</h2>
+          <p className="text-[12.5px] text-ink-3">{ar ? "المصدر : وثيقة الوكالة « غرامات التأخير » — سقف 5 % من المبلغ النهائي دون أداء"
+            : "Source : document AFI « غرامات التأخير » — plafond de 5 % du montant final HT"}</p>
+        </div>
+        <span className="rounded-full bg-panel px-2.5 py-1 text-[11.5px] font-semibold text-saffron ring-1 ring-saffron/30">{ar ? "دون ذكاء اصطناعي" : "Sans IA"}</span>
+      </div>
+      <div className="grid gap-6 p-6 lg:grid-cols-[1fr_1.1fr]">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-[13px] font-medium text-ink-2">{ar ? "مبلغ الصفقة دون أداء (د)" : "Montant du marché HT (DT)"}
+            <input value={mt} onChange={(e) => setMt(e.target.value)} inputMode="decimal" className={`${champ} tnum`} /></label>
+          <label className="text-[13px] font-medium text-ink-2">{ar ? "المبلغ النهائي دون أداء (اختياري)" : "Montant final HT (facultatif)"}
+            <input value={mtFinal} onChange={(e) => setMtFinal(e.target.value)} inputMode="decimal" placeholder={ar ? "= مبلغ الصفقة" : "= montant du marché"} className={`${champ} tnum`} /></label>
+          <label className="text-[13px] font-medium text-ink-2">{ar ? "النسبة المحددة بالصفقة (لكل يوم)" : "Taux fixé au marché (par jour)"}
+            <select value={taux} onChange={(e) => setTaux(e.target.value)} className={champ}>
+              <option value="400">1/400</option><option value="600">1/600</option><option value="1000">1/1000</option>
+              <option value="autre">{ar ? "نسبة أخرى" : "Autre taux"}</option>
+            </select></label>
+          {taux === "autre" ? (
+            <label className="text-[13px] font-medium text-ink-2">{ar ? "1 / ..." : "Dénominateur (1/…)"}
+              <input value={autre} onChange={(e) => setAutre(e.target.value)} inputMode="numeric" className={`${champ} tnum`} /></label>
+          ) : <span className="hidden sm:block" />}
+          <fieldset className="sm:col-span-2">
+            <legend className="text-[13px] font-medium text-ink-2">{ar ? "التأخير" : "Retard"}</legend>
+            <div className="mt-1 inline-flex overflow-hidden rounded-xl border border-line-2 text-[13px]">
+              {([["dates", ar ? "بين تاريخين" : "Entre deux dates"], ["jours", ar ? "عدد الأيام" : "Nombre de jours"]] as const).map(([k, lib]) => (
+                <button key={k} type="button" onClick={() => setMode(k)} aria-pressed={mode === k}
+                  className={`px-3 py-1.5 ${mode === k ? "bg-afi text-white" : "text-ink-2 hover:bg-paper"}`}>{lib}</button>
+              ))}
+            </div>
+            {mode === "dates" ? (
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <label className="text-[12.5px] text-ink-3">{ar ? "الأجل التعاقدي" : "Fin contractuelle prévue"}
+                  <input type="date" value={prevue} onChange={(e) => setPrevue(e.target.value)} className={`${champ} tnum`} /></label>
+                <label className="text-[12.5px] text-ink-3">{ar ? "تاريخ الإنجاز الفعلي" : "Achèvement réel (ou aujourd'hui)"}
+                  <input type="date" value={reelle} onChange={(e) => setReelle(e.target.value)} className={`${champ} tnum`} /></label>
+              </div>
+            ) : (
+              <input value={nbJours} onChange={(e) => setNbJours(e.target.value)} inputMode="numeric" aria-label="Jours de retard" className={`${champ} mt-2 max-w-40 tnum`} />
+            )}
+          </fieldset>
+        </div>
+        <div className="rounded-2xl border border-line bg-paper/60 p-5">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{ar ? "الغرامة المطبقة" : "Pénalité applicable"}</p>
+          <p className={`mt-1 text-[34px] font-bold leading-none tnum ${plafonne ? "text-stamp" : "text-ink"}`}>{montant(appliquee)}</p>
+          {plafonne && <p className="mt-1.5 text-[13px] font-medium text-stamp">{ar ? "تم بلوغ السقف (5 %)" : "Plafond de 5 % atteint"}</p>}
+          <div className="mt-4">
+            <div className="flex justify-between text-[11.5px] text-ink-3"><span>0</span><span>{ar ? "السقف" : "Plafond"} {montant(plafond)}</span></div>
+            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-line">
+              <div className={`grandir-x h-full rounded-full ${plafonne ? "bg-stamp" : "bg-[linear-gradient(90deg,var(--color-orange),var(--color-saffron))]"}`}
+                style={{ width: `${plafond ? Math.min(100, (brute / plafond) * 100) : 0}%` }} />
+            </div>
+          </div>
+          <ol className="mt-4 space-y-1 text-[13px] text-ink-2 tnum">
+            <li>1. {ar ? "أيام التأخير" : "Jours de retard"} : <b>{retard}</b>{mode === "dates" && <span className="text-ink-3"> ({dateCourte(prevue)} → {dateCourte(reelle)})</span>}</li>
+            <li>2. {ar ? "غرامة اليوم" : "Pénalité par jour"} : {montant(montantHT)} × 1/{diviseur || "—"} = <b>{montant(diviseur ? montantHT / diviseur : 0)}</b></li>
+            <li>3. {ar ? "الغرامة الخام" : "Pénalité brute"} : × {retard} {ar ? "يوما" : "j"} = <b>{montant(brute)}</b></li>
+            <li>4. {ar ? "السقف" : "Plafond"} : 5 % × {montant(montantFinal)} = <b>{montant(plafond)}</b></li>
+            <li>5. {ar ? "المطبق" : "Retenue"} : min(3, 4) = <b>{montant(appliquee)}</b></li>
+          </ol>
+          {!plafonne && joursPlafond > 0 && <p className="mt-3 text-[12.5px] text-ink-3">{ar ? `يبلغ السقف بعد ${joursPlafond} يوما من التأخير.` : `Le plafond serait atteint après ${joursPlafond} jours de retard.`}</p>}
+          <p className="mt-3 border-t border-line pt-3 text-[12px] leading-snug text-ink-3">
+            {ar ? "تطبق الغرامات دون تنبيه مسبق ولا تمنع المطالبة بجبر الأضرار ولا حق الوكالة في فسخ الصفقة. يبقى القرار للمصلحة المختصة."
+              : "Appliquées sans mise en demeure préalable ; elles n'empêchent ni la réparation d'autres préjudices ni la résiliation par l'AFI. La décision reste au service compétent."}
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }
 

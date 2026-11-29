@@ -4,6 +4,8 @@ import { CheckCircle2, Eye, EyeOff, LogIn, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { api, ErreurApi, type Session } from "../api";
 import { useApp } from "../contexte";
+import corps from "../assets/rafik-corps.png";
+import { RafikAvatar } from "../composants/RafikAvatar";
 
 export function Connexion() {
   const { ouvrirSession, langue, setLangue } = useApp();
@@ -37,18 +39,24 @@ export function Connexion() {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
       {/* bandeau d'identité */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex">
+      <aside className="fond-hero relative isolate hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
         <div className="bandeau-afi absolute inset-x-0 top-0 h-1.5" />
-        <svg aria-hidden className="absolute -bottom-24 -end-24 h-[420px] w-[420px] opacity-[.14]" viewBox="0 0 200 200">
+        <svg aria-hidden className="absolute -bottom-28 -end-28 -z-10 h-[520px] w-[520px] opacity-[.16]" viewBox="0 0 200 200">
           {["#ffed00", "#ce651b", "#008d36", "#04b4e3", "#0a6fa9"].map((c, i) => (
             <circle key={c} cx="100" cy="100" r={90 - i * 15} fill="none" stroke={c} strokeWidth="9" strokeDasharray={`${140 - i * 18} 400`} transform={`rotate(${i * 38} 100 100)`} />
           ))}
         </svg>
-        <div className="flex items-center gap-3">
-          <span className="tampon tampon-penche border-white/80 bg-transparent text-[15px] text-white [box-shadow:inset_0_0_0_2px_var(--color-ink),inset_0_0_0_2.6px_white]">رفيق</span>
-          <span className="text-[13px] text-white/70">Agence Foncière Industrielle</span>
+        {/* Rafik en pied, avec sa bulle d'accueil */}
+        <img src={corps} alt="Rafik" className="pointer-events-none absolute bottom-0 end-10 -z-10 h-[78%] max-h-[640px] select-none object-contain drop-shadow-[0_24px_40px_rgb(0_0_0/.4)] xl:end-20 rtl:-scale-x-100" />
+        <div className="bulle-rafik absolute end-[44%] top-[30%] max-w-[230px] rounded-2xl rounded-ee-sm bg-white px-4 py-3 text-[14px] leading-snug text-ink shadow-[var(--shadow-flotte)] xl:end-[40%]" style={{ animationDelay: ".6s" }}>
+          <p className="font-semibold">{ar ? "مرحبا ! أنا رفيق" : "Bonjour ! Je suis Rafik"} <span className="vague">👋</span></p>
+          <p className="mt-0.5 text-[13px] text-ink-2">{ar ? "أساعدك في متابعة الصفقات والآجال." : "Je vous aide à suivre les marchés et les délais."}</p>
         </div>
-        <div className="relative max-w-md">
+        <div className="flex items-center gap-3">
+          <RafikAvatar taille={44} anneau />
+          <span className="text-[13px] text-white/75">Agence Foncière Industrielle</span>
+        </div>
+        <div className="relative max-w-[46%] xl:max-w-md">
           <h1 className="text-[40px] font-bold leading-tight">Rafik</h1>
           <p className="mt-3 text-[18px] leading-relaxed text-white/85">
             {ar ? "مساعد الصفقات العمومية : الآجال، الملفات، النصوص، في مكان واحد." : "L'assistant des marchés publics de l'AFI : échéances, dossiers et textes, au même endroit."}
@@ -66,7 +74,7 @@ export function Connexion() {
       <main className="flex items-center justify-center bg-paper p-5">
         <div className="w-full max-w-[420px]">
           <div className="mb-6 flex items-center justify-between">
-            <p className="text-[22px] font-bold text-ink lg:hidden">Rafik</p>
+            <p className="flex items-center gap-2.5 text-[22px] font-bold text-ink lg:hidden"><RafikAvatar taille={40} anneau /> Rafik</p>
             <div className="ms-auto flex overflow-hidden rounded-lg border border-line-2 bg-panel text-[13px]" role="group" aria-label="Langue">
               {(["fr", "ar"] as const).map((l) => (
                 <button key={l} type="button" onClick={() => setLangue(l)} aria-pressed={langue === l}

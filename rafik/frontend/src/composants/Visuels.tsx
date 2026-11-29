@@ -2,19 +2,28 @@
 // échéances, plan prévisionnel). Aucune valeur n'est saisie à la main : chaque barre est un regroupement calculé ici.
 // Un visuel sans au moins deux valeurs non nulles n'est pas proposé (il n'apporterait rien).
 import { BarChart3, Plus, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Echeance, LigneMarche } from "../api";
 import { useApp } from "../contexte";
 import { CATEGORIES, millions, STATUTS } from "../format";
 import { BarresHorizontales, ColonnesEmpilees, Anneau } from "./Graphiques";
 
-type Source = "marches" | "echeances" | "plan";
-interface Def { id: string; source: Source; mesure: string; dimension: string; type: "barres" | "colonnes" | "anneau"; titre: string }
-interface Donnees { marches: LigneMarche[]; echeances: Echeance[]; plan: any[] }
+export type Source = "marches" | "echeances" | "plan" | "lots";
+export interface Def { id: string; source: Source; mesure: string; dimension: string; type: "barres" | "colonnes" | "anneau"; titre: string }
+/** `lots` : lignes du tableau de suivi AFI (/api/tableau-afi), une par lot, avec titulaire et montant. */
+export interface Donnees { marches: LigneMarche[]; echeances: Echeance[]; plan: any[]; lots?: any[] }
+
+/** Montant de contrat d'un lot (colonne AJ : texte « 15061735,738 », nombre, ou « غير مثمر »). */
+export const montantLot = (v: unknown) => {
+  if (typeof v === "number") return v;
+  const x = parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(x) ? x : 0;
+};
+const PROC_AR: Record<string, string> = { "عادية": "Procédure ordinaire", "وفق الإجراءات المبسطة": "Procédure simplifiée", "إطارية": "Accord-cadre" };
 
 const MOIS = ["", "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
-const SOURCES: Record<Source, { lib: string; mesures: Record<string, { lib: string; f: (x: any) => number; montant?: boolean }>;
+export const SOURCES: Record<Source, { lib: string; mesures: Record<string, { lib: string; f: (x: any) => number; montant?: boolean }>;
   dimensions: Record<string, { lib: string; f: (x: any) => string }> }> = {
   marches: {
     lib: "Marchés (tableau de suivi)",
@@ -57,11 +66,26 @@ const SOURCES: Record<Source, { lib: string; mesures: Record<string, { lib: stri
       lance: { lib: "Lancé (rapproché du suivi)", f: (l: any) => (l.realisation?.lance ? "Lancé" : "Sans correspondance") },
     },
   },
+  lots: {
+    lib: "Lots et titulaires (tableau de suivi AFI)",
+    mesures: {
+      nombre: { lib: "Nombre de lots", f: () => 1 },
+      montant: { lib: "Montant du contrat (DT)", f: (r: any) => montantLot(r.valeurs?.AJ), montant: true },
+    },
+    dimensions: {
+      titulaire: { lib: "Titulaire", f: (r: any) => (String(r.valeurs?.AJ ?? "").includes("غير مثمر") ? "Infructueux" : (r.valeurs?.AD ?? "").toString().trim() || "Sans titulaire") },
+      procedure: { lib: "Procédure", f: (r: any) => PROC_AR[(r.valeurs?.F ?? "").trim()] ?? ((r.valeurs?.F ?? "—").trim() || "—") },
+      statut: { lib: "Phase du dossier", f: (r: any) => r.rafik?.statut_libelle ?? "—" },
+      decision: { lib: "Décision du conseil d'administration", f: (r: any) => (r.valeurs?.AG ? `CA : ${r.valeurs.AG}` : "Sans décision du CA") },
+      marche: { lib: "Marché", f: (r: any) => r.reference ?? "—" },
+    },
+  },
 };
 
-function regrouper(def: Pick<Def, "source" | "mesure" | "dimension">, d: Donnees) {
+export function regrouper(def: Pick<Def, "source" | "mesure" | "dimension">, d: Donnees) {
   const src = SOURCES[def.source];
-  const rows: any[] = def.source === "marches" ? d.marches : def.source === "echeances" ? d.echeances : d.plan;
+  const rows: any[] = def.source === "marches" ? d.marches : def.source === "echeances" ? d.echeances
+    : def.source === "lots" ? (d.lots ?? []).filter((r: any) => r.reference) : d.plan;
   const m = src.mesures[def.mesure], dim = src.dimensions[def.dimension];
   if (!m || !dim) return [];
   const acc = new Map<string, number>();
@@ -82,10 +106,25 @@ export function RenduVisuel({ def, d }: { def: Def; d: Donnees }) {
   return <BarresHorizontales items={items.slice(0, 15)} format={fmt} />;
 }
 
+/** Clé de stockage des visuels personnels d'un employé (ce poste). */
+export const cleVisuels = (uid?: number) => `rafik.visuels.${uid ?? "local"}`;
+const lireVisuels = (cle: string): Def[] => { try { return JSON.parse(localStorage.getItem(cle) || "[]"); } catch { return []; } };
+/** Ajoute un visuel au tableau de bord personnel (utilisé par la conversation avec Rafik). */
+export function ajouterVisuel(uid: number | undefined, def: Def) {
+  const cle = cleVisuels(uid);
+  try { localStorage.setItem(cle, JSON.stringify([...lireVisuels(cle), { ...def, id: String(Date.now()) }])); } catch { /* stockage indisponible */ }
+  window.dispatchEvent(new Event("rafik:visuels"));
+}
+
 export function MesVisuels({ d }: { d: Donnees }) {
   const { session, notifier } = useApp();
-  const cle = `rafik.visuels.${session?.utilisateur.id ?? "local"}`;
-  const [defs, setDefs] = useState<Def[]>(() => { try { return JSON.parse(localStorage.getItem(cle) || "[]"); } catch { return []; } });
+  const cle = cleVisuels(session?.utilisateur.id);
+  const [defs, setDefs] = useState<Def[]>(() => lireVisuels(cle));
+  useEffect(() => {
+    const recharger = () => setDefs(lireVisuels(cle));
+    window.addEventListener("rafik:visuels", recharger);
+    return () => window.removeEventListener("rafik:visuels", recharger);
+  }, [cle]);
   const [ouvert, setOuvert] = useState(false);
   const enregistrer = (x: Def[]) => { setDefs(x); try { localStorage.setItem(cle, JSON.stringify(x)); } catch { /* stockage indisponible */ } };
   return (
@@ -107,7 +146,7 @@ export function MesVisuels({ d }: { d: Donnees }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           {defs.map((v) => (
-            <div key={v.id} className="carte p-6">
+            <div key={v.id} className="carte zone-graphique p-6">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div><h3 className="text-[16px] font-semibold text-ink">{v.titre}</h3>
                   <p className="text-[12.5px] text-ink-3">{SOURCES[v.source].lib}</p></div>

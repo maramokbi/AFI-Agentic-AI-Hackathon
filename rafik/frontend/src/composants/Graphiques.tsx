@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 export interface Serie { cle: string; libelle: string; couleur: string }
 
-function useInfobulle() {
+export function useInfobulle() {
   const boite = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<{ x: number; y: number; contenu: ReactNode } | null>(null);
   const montrer = (e: React.MouseEvent | React.FocusEvent, contenu: ReactNode) => {
@@ -46,7 +46,7 @@ export function BarresHorizontales({ items, couleur = "var(--color-afi-2)", form
   if (!items.length) return <p className="text-[13px] text-ink-3">Aucune donnée.</p>;
   return (
     <div ref={boite} className="relative space-y-1.5">
-      {items.map((i) => {
+      {items.map((i, k) => {
         const contenu = <><b>{i.libelle}</b> : {format(i.valeur)}{i.detail ? <><br />{i.detail}</> : null}</>;
         const Balise = surClic ? "button" : "div";
         return (
@@ -56,7 +56,8 @@ export function BarresHorizontales({ items, couleur = "var(--color-afi-2)", form
             className={`grid w-full grid-cols-[minmax(7rem,38%)_1fr] items-center gap-3 rounded text-start ${surClic ? "cursor-pointer hover:bg-paper" : ""}`}>
             <span className="truncate text-[13px] text-ink-2" title={i.libelle}>{i.libelle}</span>
             <span className="flex items-center gap-2">
-              <span className="h-3.5 rounded-e-[4px]" style={{ width: `${Math.max(2, (i.valeur / max) * 82)}%`, background: couleur }} />
+              <span className="grandir-x h-3.5 rounded-e-[5px]" style={{ width: `${Math.max(2, (i.valeur / max) * 82)}%`,
+                background: `linear-gradient(90deg, color-mix(in srgb, ${couleur} 70%, white), ${couleur})`, animationDelay: `${k * 45}ms` }} />
               <span className="shrink-0 text-[12.5px] font-medium text-ink tnum">{format(i.valeur)}</span>
             </span>
           </Balise>
@@ -97,7 +98,8 @@ export function ColonnesEmpilees({ colonnes, series, hauteur = 150, surClic }:
             <g key={c.cle} tabIndex={0} role="button" aria-label={`${c.libelle} : ${totaux[i]} échéance(s)`}
               onMouseMove={(e) => montrer(e, contenu)} onMouseLeave={cacher} onFocus={(e) => montrer(e, contenu)} onBlur={cacher}
               onClick={() => surClic?.(c.cle)} className={surClic ? "cursor-pointer outline-none" : "outline-none"}>
-              <rect x={G + i * larg} y={0} width={larg} height={H - B} fill="transparent" />
+              <rect x={G + i * larg} y={0} width={larg} height={H - B} fill="transparent" className={surClic ? "hover:fill-paper" : ""} />
+              <g className="grandir-y" style={{ animationDelay: `${i * 55}ms` }}>
               {series.map((s) => {
                 const v = c.valeurs[s.cle] || 0;
                 if (!v) return null;
@@ -109,6 +111,7 @@ export function ColonnesEmpilees({ colonnes, series, hauteur = 150, surClic }:
                   ? <path key={s.cle} d={`M${x},${y0 - 2} v${-(h - 4)} q0,-4 4,-4 h${w - 8} q4,0 4,4 v${h - 4} z`} fill={s.couleur} />
                   : <rect key={s.cle} x={x} y={y1} width={w} height={h} fill={s.couleur} />;
               })}
+              </g>
               {totaux[i] > 0 && <text x={x + w / 2} y={y(totaux[i]) - 5} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--color-ink)">{totaux[i]}</text>}
               <text x={x + w / 2} y={H - 6} textAnchor="middle" fontSize="10.5" fill="var(--color-ink-2)">{c.libelle}</text>
             </g>
@@ -151,7 +154,8 @@ export function ColonnesGroupees({ groupes, series, hauteur = 170, repere }:
                 const v = g.valeurs[s.cle] || 0;
                 const yv = y(v), h = y(0) - yv;
                 const x = x0 + k * (w + 2);
-                return v ? <path key={s.cle} d={`M${x},${y(0)} v${-(h - 3)} q0,-3 3,-3 h${w - 6} q3,0 3,3 v${h - 3} z`} fill={s.couleur} />
+                return v ? <path key={s.cle} className="grandir-y" style={{ animationDelay: `${i * 40 + k * 60}ms` }}
+                  d={`M${x},${y(0)} v${-(h - 3)} q0,-3 3,-3 h${w - 6} q3,0 3,3 v${h - 3} z`} fill={s.couleur} />
                   : <line key={s.cle} x1={x} x2={x + w} y1={y(0) - 0.5} y2={y(0) - 0.5} stroke={s.couleur} strokeWidth={1.5} opacity={0.5} />;
               })}
               <text x={G + i * larg + larg / 2} y={H - 6} textAnchor="middle" fontSize="10.5"
@@ -260,12 +264,13 @@ export function Anneau({ items, format = (v: number) => String(v) }:
   return (
     <div ref={boite} className="relative flex flex-wrap items-center gap-6">
       <svg viewBox="0 0 180 180" className="h-44 w-44 shrink-0" role="img" aria-label={items.map((i) => `${i.libelle} : ${format(i.valeur)}`).join(", ")}>
-        {arcs.map(({ it, couleur, d }) => (
-          <path key={it.cle} d={d} fill={couleur} tabIndex={0} className="outline-none hover:opacity-85"
+        {arcs.map(({ it, couleur, d }, k) => (
+          <path key={it.cle} d={d} fill={couleur} tabIndex={0} className="ouvrir-arc cursor-pointer outline-none transition-opacity hover:opacity-80"
+            style={{ animationDelay: `${k * 70}ms` }}
             onMouseMove={(e) => montrer(e, <><b>{it.libelle}</b> : {format(it.valeur)} ({Math.round((it.valeur / total) * 100)} %)</>)}
             onMouseLeave={cacher} onFocus={(e) => montrer(e, <><b>{it.libelle}</b> : {format(it.valeur)}</>)} onBlur={cacher} />
         ))}
-        <text x={C} y={C - 2} textAnchor="middle" fontSize="22" fontWeight="700" fill="var(--color-ink)">{format(total)}</text>
+        <text x={C} y={C - 2} textAnchor="middle" fontSize={format(total).length > 7 ? 14 : format(total).length > 4 ? 18 : 22} fontWeight="700" fill="var(--color-ink)">{format(total)}</text>
         <text x={C} y={C + 16} textAnchor="middle" fontSize="10.5" fill="var(--color-ink-3)">total</text>
       </svg>
       <ul className="min-w-40 flex-1 space-y-2 text-[13.5px]">
