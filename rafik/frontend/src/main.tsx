@@ -2,23 +2,40 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import "./styles.css";
+import { AdminApp } from "./admin/AdminApp";
 import { Cadre } from "./composants/Cadre";
-import { Fournisseur } from "./contexte";
+import { Fournisseur, useApp } from "./contexte";
 import { Echeances } from "./pages/Echeances";
 import { Journal } from "./pages/Journal";
 import { Marche } from "./pages/Marche";
 import { Marches } from "./pages/Marches";
+import { Plan } from "./pages/Plan";
+import { TableauAFI } from "./pages/TableauAFI";
 import { Regles } from "./pages/Regles";
-import { TableauDeBord } from "./pages/TableauDeBord";
+import { Accueil } from "./pages/Accueil";
+import { Aide } from "./pages/Aide";
+import { Analyses } from "./pages/Analyses";
+import { Connexion } from "./pages/Connexion";
 import { Textes } from "./pages/Textes";
+
+/** Plateforme des employés : écran de connexion tant qu'aucune session validée n'est ouverte. */
+function Protege() {
+  const { session } = useApp();
+  return session ? <Cadre /> : <Connexion />;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Fournisseur>
       <BrowserRouter>
         <Routes>
-          <Route element={<Cadre />}>
-            <Route index element={<TableauDeBord />} />
+          <Route path="admin/*" element={<AdminApp />} />
+          <Route element={<Protege />}>
+            <Route index element={<Accueil />} />
+            <Route path="analyses" element={<Analyses />} />
+            <Route path="aide" element={<Aide />} />
+            <Route path="tableau-afi" element={<TableauAFI />} />
+            <Route path="plan" element={<Plan />} />
             <Route path="marches" element={<Marches />} />
             <Route path="marches/:ref" element={<Marche />} />
             <Route path="echeances" element={<Echeances />} />

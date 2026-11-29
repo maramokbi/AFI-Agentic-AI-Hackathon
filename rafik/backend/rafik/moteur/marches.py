@@ -134,7 +134,7 @@ def _regle_dict(r: RegleDelai) -> dict:
             "categorie_libelle": CATEGORIES.get(r.categorie, r.categorie), "source": r.source_ref,
             "article": r.article_numero, "texte": r.texte_code, "actif": r.actif,
             "statut_validation": r.statut_validation, "note": r.note, "simule": r.simule,
-            "unite": r.unite, "duree": r.duree, "sens": r.sens}
+            "unite": r.unite, "duree": r.duree, "sens": r.sens, "declencheur": r.declencheur, "cloture": r.cloture}
 
 
 def echeances(m: dict, aujourd_hui: dt.date, regles: list[RegleDelai] | None = None) -> list[dict]:

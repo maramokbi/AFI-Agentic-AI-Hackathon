@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 
-from . import llm
+from . import admin_acces, comptes, donnees, exports, llm, vues
 from .agent.agent import repondre
 from .config import RACINE, reglages
 from .db import session
@@ -30,8 +31,93 @@ from .recherche import lire_article, rechercher
 app = FastAPI(title="Rafik — agent IA des marchés publics de l'AFI", version="1.0")
 
 
-def role(x_rafik_role: str | None = Header(default=None)) -> str:
-    return role_valide(x_rafik_role)
+def role(request: Request, x_rafik_role: str | None = Header(default=None)) -> str:
+    """Rôle de travail : un des rôles attribués à l'utilisateur connecté (choisi par l'en-tête X-Rafik-Role).
+    Un rôle non attribué n'est jamais accepté : le premier rôle de l'utilisateur est alors utilisé."""
+    u = getattr(request.state, "utilisateur", None)
+    if u is None:  # connexion désactivée (tests, démonstration hors réseau) : ancien comportement
+        return role_valide(x_rafik_role)
+    return x_rafik_role if x_rafik_role in u["roles"] else u["roles"][0]
+
+
+# chemins accessibles sans session employé (les routes /api/admin ont leur propre accès)
+_PUBLICS = ("/api/auth/", "/api/admin/")
+
+
+@app.middleware("http")
+async def _acces(request: Request, suivant):
+    chemin = request.url.path
+    if chemin.startswith("/api/") and not chemin.startswith(_PUBLICS) and reglages().auth_active:
+        jeton = request.headers.get("x-rafik-jeton") or request.query_params.get("jeton")
+        u = comptes.lire_jeton(jeton)
+        if not u:
+            return JSONResponse(status_code=401, content={"detail": "Session expirée ou absente : reconnectez-vous."})
+        request.state.utilisateur = u
+    return await suivant(request)
+
+
+# --------------------------------------------------------------------------- comptes des employés
+class Identifiants(BaseModel):
+    nom: str = Field(max_length=80)
+    mot_de_passe: str = Field(max_length=200)
+
+
+class DemandeAcces(Identifiants):
+    service: str | None = Field(default=None, max_length=120)
+    motif: str | None = Field(default=None, max_length=300)
+
+
+def _erreur_compte(e: comptes.ErreurCompte):
+    raise HTTPException(e.code, str(e))
+
+
+@app.get("/api/auth/etat")
+def auth_etat():
+    return {"connexion_obligatoire": reglages().auth_active,
+            "roles": {k: {"libelle": v["libelle"], "libelle_ar": v["libelle_ar"], "description": v["description"],
+                          "droits": {d: x for d, x in v.items() if isinstance(x, bool)}}
+                      for k, v in ROLES.items()}}
+
+
+@app.post("/api/auth/demande")
+def auth_demande(d: DemandeAcces):
+    try:
+        u = comptes.demander_acces(d.nom, d.mot_de_passe, d.service, d.motif)
+    except comptes.ErreurCompte as e:
+        _erreur_compte(e)
+    return {"statut": u["statut"], "nom": u["nom"]}
+
+
+@app.post("/api/auth/connexion")
+def auth_connexion(d: Identifiants, request: Request):
+    try:
+        return comptes.connecter(d.nom, d.mot_de_passe, request.client.host if request.client else "local")
+    except comptes.ErreurCompte as e:
+        _erreur_compte(e)
+
+
+@app.get("/api/moi")
+def moi(request: Request, rl: str = Depends(role)):
+    u = getattr(request.state, "utilisateur", None)
+    return {"utilisateur": u, "role_actif": rl,
+            "droits": {k: v for k, v in ROLES[rl].items() if isinstance(v, bool)}}
+
+
+class ChangementMdp(BaseModel):
+    ancien: str = Field(max_length=200)
+    nouveau: str = Field(max_length=200)
+
+
+@app.post("/api/moi/mot-de-passe")
+def moi_mdp(c: ChangementMdp, request: Request):
+    u = getattr(request.state, "utilisateur", None)
+    if not u:
+        raise HTTPException(400, "Connexion désactivée.")
+    try:
+        comptes.changer_mdp(u["id"], c.ancien, c.nouveau)
+    except comptes.ErreurCompte as e:
+        _erreur_compte(e)
+    return {"ok": True}
 
 
 def _ref(r: str) -> str:
@@ -57,7 +143,22 @@ def sante():
         n["passages_avec_vecteur"] = s.execute(text("SELECT count(*) FROM passage WHERE embedding IS NOT NULL")).scalar()
     r = reglages()
     return {"base": True, "moteurs": llm.disponible(), "comptes": n, "aujourd_hui": r.aujourd_hui(),
-            "modele_llm": r.modele_llm, "modele_vecteurs": r.modele_vecteurs}
+            "modele_llm": r.modele_llm, "modele_vecteurs": r.modele_vecteurs,
+            "version_donnees": donnees.version_donnees(), "jeux": donnees.etat_public()}
+
+
+@app.get("/api/version-donnees")
+def version_des_donnees():
+    """Interrogée régulièrement par l'interface : un changement signale un import ou une modification Admin."""
+    return {"version_donnees": donnees.version_donnees(), "jeux": donnees.etat_public()}
+
+
+@app.on_event("startup")
+def _amorcer_jeux():
+    try:
+        donnees.amorcer()
+    except Exception as e:  # noqa: BLE001 - l'API démarre même si un fichier de configuration manque
+        print(f"[rafik] jeux de données non amorcés : {e}")
 
 
 @app.get("/api/referentiels")
@@ -273,7 +374,212 @@ def reinitialiser(rl: str = Depends(role)):
     return reinitialiser_demo()
 
 
+# --------------------------------------------------------------------------- vues de pilotage (données réelles)
+@app.get("/api/tableau-afi")
+def tableau_afi():
+    return vues.tableau_afi()
+
+
+@app.get("/api/plan")
+def plan_previsionnel():
+    return vues.plan_previsionnel()
+
+
+@app.get("/api/analytique")
+def analytique(simules: bool = False):
+    return vues.analytique(simules)
+
+
+# --------------------------------------------------------------------------- espace Admin des données
+_ERREURS_DONNEES = (donnees.ErreurDonnees, donnees.ErreurFichier)
+
+
+class Connexion(BaseModel):
+    mot_de_passe: str = Field(max_length=200)
+    nom: str = Field(default="", max_length=60)
+
+
+@app.get("/api/admin/etat")
+def admin_etat():
+    return {"actif": admin_acces.actif()}
+
+
+@app.post("/api/admin/connexion")
+def admin_connexion(c: Connexion, request: Request):
+    return admin_acces.connecter(c.mot_de_passe, c.nom, request.client.host if request.client else "local")
+
+
+@app.get("/api/admin/jeux")
+def admin_jeux(_: str = Depends(admin_acces.admin)):
+    return donnees.liste()
+
+
+@app.get("/api/admin/jeux/{code}/historique")
+def admin_historique(code: str, _: str = Depends(admin_acces.admin)):
+    return donnees.historique(code)
+
+
+@app.post("/api/admin/jeux/{code}/analyser")
+async def admin_analyser(code: str, request: Request, x_nom_fichier: str = Header(default="fichier.xlsx"),
+                         _: str = Depends(admin_acces.admin)):
+    """Corps de la requête = le fichier (.xlsx ou .csv). Rien n'est modifié : renvoie l'aperçu des écarts."""
+    from urllib.parse import unquote
+    try:
+        return donnees.analyser(code, await request.body(), unquote(x_nom_fichier))
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class Application(BaseModel):
+    jeton: str
+    commentaire: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/api/admin/jeux/{code}/appliquer")
+def admin_appliquer(code: str, a: Application, nom: str = Depends(admin_acces.admin)):
+    try:
+        return donnees.appliquer(a.jeton, nom, a.commentaire)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/admin/jeux/{code}/restaurer/{version}")
+def admin_restaurer(code: str, version: int, nom: str = Depends(admin_acces.admin)):
+    try:
+        return donnees.restaurer(code, version, nom)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/api/admin/jeux/{code}/export")
+def admin_export(code: str, format: str = "xlsx", version: int | None = None,  # noqa: A002
+                 _: str = Depends(admin_acces.admin)):
+    try:
+        contenu, nom, type_ = donnees.exporter(code, "csv" if format == "csv" else "xlsx", version)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+    return Response(contenu, media_type=type_, headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+
+@app.get("/api/admin/jeux/{code}/lignes")
+def admin_lignes(code: str, _: str = Depends(admin_acces.admin)):
+    structure, grilles, version = donnees.structure_et_lignes(code)
+    if not structure:
+        raise HTTPException(404, "Aucune version active.")
+    return {"version": version, "feuilles": structure["feuilles"],
+            "lignes": {f: [{"ligne": r, "valeurs": v} for r, v in sorted(g.items())] for f, g in grilles.items()}}
+
+
+class Modification(BaseModel):
+    feuille: str
+    valeurs: dict
+    commentaire: str | None = Field(default=None, max_length=500)
+
+
+@app.patch("/api/admin/jeux/{code}/lignes/{ligne}")
+def admin_modifier(code: str, ligne: int, m: Modification, nom: str = Depends(admin_acces.admin)):
+    try:
+        return donnees.modifier_ligne(code, m.feuille, ligne, m.valeurs, nom, m.commentaire)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/admin/jeux/{code}/lignes")
+def admin_ajouter(code: str, m: Modification, nom: str = Depends(admin_acces.admin)):
+    try:
+        return donnees.ajouter_ligne(code, m.feuille, m.valeurs, nom, m.commentaire)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.delete("/api/admin/jeux/{code}/lignes/{ligne}")
+def admin_supprimer(code: str, ligne: int, feuille: str, nom: str = Depends(admin_acces.admin)):
+    try:
+        return donnees.supprimer_ligne(code, feuille, ligne, nom)
+    except _ERREURS_DONNEES as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class Decision(BaseModel):
+    roles: list[str] = []
+    note: str | None = Field(default=None, max_length=300)
+    mot_de_passe: str | None = Field(default=None, max_length=200)
+
+
+class NouveauCompte(DemandeAcces):
+    roles: list[str]
+
+
+@app.get("/api/admin/utilisateurs")
+def admin_utilisateurs(_: str = Depends(admin_acces.admin)):
+    return {"utilisateurs": comptes.lister(),
+            "roles": {k: {"libelle": v["libelle"], "libelle_ar": v["libelle_ar"], "description": v["description"]}
+                      for k, v in ROLES.items()}}
+
+
+@app.post("/api/admin/utilisateurs")
+def admin_creer_utilisateur(d: NouveauCompte, nom: str = Depends(admin_acces.admin)):
+    try:
+        return comptes.creer_par_admin(d.nom, d.mot_de_passe, d.roles, nom, d.service)
+    except comptes.ErreurCompte as e:
+        _erreur_compte(e)
+
+
+@app.post("/api/admin/utilisateurs/{uid}/{action}")
+def admin_decider(uid: int, action: str, d: Decision, nom: str = Depends(admin_acces.admin)):
+    try:
+        return comptes.decider(uid, action, nom, d.roles, d.note, d.mot_de_passe)
+    except comptes.ErreurCompte as e:
+        _erreur_compte(e)
+
+
+@app.get("/api/admin/journal")
+def admin_journal(_: str = Depends(admin_acces.admin), limite: int = 100):
+    with session() as s:
+        js = s.execute(select(Journal).where(Journal.action.like("donnees_%") | Journal.action.like("acces_%"))
+                       .order_by(Journal.id.desc())
+                       .limit(limite)).scalars().all()
+        return [{"id": j.id, "horodatage": j.horodatage, "action": j.action, "objet": j.objet, "details": j.details}
+                for j in js]
+
+
 # --------------------------------------------------------------------------- documents
+@app.get("/api/documents/pv_ouverture/{ref}/word")
+def doc_pv_word(ref: str):
+    """Projet de PV au format Word (.docx), modifiable par la commission ; toujours marqué « PROJET À VALIDER »."""
+    m = M.trouver(_ref(ref))
+    if not m:
+        raise HTTPException(404, "Marché introuvable")
+    nom = f"PROJET_PV_ouverture_{m['reference'].replace('/', '-')}.docx"
+    return Response(exports.pv_ouverture_docx(M.situation(m)), headers={"Content-Disposition": f'attachment; filename="{nom}"'},
+                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+class DemandeExport(BaseModel):
+    titre: str = Field(max_length=120)
+    colonnes: list[str] = Field(max_length=80)
+    lignes: list[list] = Field(max_length=20000)
+    filtre: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/api/export/xlsx")
+def export_excel(d: DemandeExport, request: Request):
+    """Exporte en Excel la vue affichée (colonnes, lignes filtrées, triées, sélectionnées) envoyée par l'interface."""
+    u = getattr(request.state, "utilisateur", None)
+    contenu = exports.export_xlsx(d.titre, d.colonnes, d.lignes, d.filtre, u["nom"] if u else None)
+    import unicodedata
+    from urllib.parse import quote
+    base = re.sub(r"[^\w-]+", "_", d.titre)[:60] + f"_{dt.date.today():%Y%m%d}.xlsx"
+    ascii_ = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode() or "export.xlsx"
+    return Response(contenu, headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(base)}"},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.get("/api/notifications")
+def liste_notifications(rl: str = Depends(role)):
+    return exports.notifications(rl)
+
+
 @app.get("/api/documents/pv_ouverture/{ref}", response_class=HTMLResponse)
 def doc_pv(ref: str):
     m = M.trouver(_ref(ref))

@@ -28,6 +28,8 @@ _SEUIL = re.compile(r"(simplifi|seuil|procédure|مبسط|المبسطة|عتب�
 _MONTANT = re.compile(r"(\d[\d\s., ]*\d|\d)\s*(?:k\s*)?(dt|dinars?|د\.?ت|دينار|mille|ألف|alf)\b", re.I)
 _ALERTES = re.compile(r"(échéance|echeance|retard|alerte|dépass|depass|en retard|آجال منقضية|تأخير|تنبيه|"
                       r"cette semaine|ce mois)", re.I)
+_PLAN = re.compile(r"(plan prévisionnel|plan previsionnel|prévisionnel|previsionnel|programm[ée]|prévu|prevu|"
+                   r"المخطط|التقديري|مبرمج|المبرمجة|مبرمجة|planifi|lancer cette année|pas encore lanc|mkhatat)", re.I)
 _ANNEE = re.compile(r"(?:(" + "|".join(MOIS) + r")\s+)?(20[01]\d|202[0-6])", re.I)
 
 
@@ -106,13 +108,15 @@ def appels_prealables(message: str, contexte_ui: dict | None) -> list[tuple[str,
     montant = _montant(m)
     if montant and (_SEUIL.search(m) or _NATURE_MOT.search(m)):
         appels.append(("verifier_seuil", {"nature": _nature(m), "montant_ttc": montant}))
+    if _PLAN.search(m):
+        appels.append(("plan_previsionnel", {"non_lances": bool(re.search(r"(pas encore|non lanc|pas lanc|(?<!\w)لم(?!\w)|لم يتم|لم تنطلق)", m, re.I))}))
     if _ALERTES.search(m) and not refs:
         appels.append(("alertes", {"horizon_jours": 30}))
     date = _date_faits(m)
     for n in [int(x) for x in _ART.findall(m)][:2]:
         appels.append(("lire_un_article", {"numero": n, **({"date_faits": date} if date else {})}))
     # RAG systématique : toute question non triviale qui ne porte pas seulement sur un marché ou les alertes
-    porte_sur_donnees = (refs or _ALERTES.search(m)) and not re.search(r"(art|délai|delai|règle|regle|أجل|فصل)", m, re.I)
+    porte_sur_donnees = (refs or _ALERTES.search(m) or _PLAN.search(m)) and not re.search(r"(art|délai|delai|règle|regle|أجل|فصل)", m, re.I)
     if len(m) > 15 and not porte_sur_donnees:
         appels.append(("rechercher_textes", {"question": question_fr(m), **({"date_faits": date} if date else {})}))
     return appels

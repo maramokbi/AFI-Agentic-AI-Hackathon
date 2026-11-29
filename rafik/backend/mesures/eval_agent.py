@@ -48,6 +48,15 @@ S = [
     # fixent tous deux 20 jours à compter d'un dossier complet : les deux citations sont exactes
     ("coherence_ar", "ar", "agent_marches", "في أي أجل يجب أن تبدي لجنة مراقبة الصفقات رأيها في تقرير التقييم ؟", None,
      {"articles": {72, 168}, "langue_reponse": "ar"}),
+    # plan prévisionnel (jeu de données géré dans l'espace Admin) : 26 appels d'offres programmés, 11 rapprochés du suivi
+    ("plan_fr", "fr", "dg", "Combien d'appels d'offres sont inscrits au plan prévisionnel et combien ont été lancés ?", None,
+     {"outil": "plan_previsionnel", "contient": ["26", "11"]}),
+    # réponse détaillée sur demande (« explique ») : structurée, sans précision inventée (garde-fou TERMES_CONCLUSIFS)
+    ("explique_fr", "fr", "agent_marches",
+     "Explique la règle du délai d'avis de la commission de contrôle sur le rapport d'évaluation.", None,
+     {"articles": {72, 168}, "contient": ["20"], "interdit": ["réputé favorable", "réputée favorable", "ouvrables"]}),
+    ("plan_ar", "ar", "dg", "كم عدد طلبات العروض المدرجة في المخطط التقديري لسنة 2026 ؟", None,
+     {"outil": "plan_previsionnel", "contient": ["26"], "langue_reponse": "ar"}),
 ]
 
 

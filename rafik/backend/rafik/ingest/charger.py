@@ -126,19 +126,13 @@ def charger_referentiel(s) -> None:
 
 
 def charger_marches(s) -> dict:
-    reels = excel.lire()
+    """Marchés réels : construits à partir de la version active du tableau de suivi (espace Admin) ; marchés SIMULÉS
+    de la démonstration de l'exécution."""
+    from ..donnees import _actif, _grilles, ajouter_marche_reel
+    j = _actif(s, "suivi")
+    reels = excel.lire_grille(_grilles(s, j).get("suivi", {})) if j else []
     for m in reels:
-        mm = Marche(reference=m["reference"], objet_ar=m["objet_ar"], nature=m["nature"], nature_deduite=True,
-                    procedure=m["procedure"], delai_execution_j=m["delai_execution_j"], plan_statut=m["plan_statut"],
-                    numero_ca=m["numero_ca"], numero_cicm=m["numero_cicm"], observation_cicm=m["observation_cicm"],
-                    relance=m["relance"], source=m["source"], simule=False, donnees_excel=m["donnees_excel"])
-        for l in m["lots"]:
-            mm.lots.append(Lot(numero=l["numero"], titulaire=l["titulaire"], montant=l["montant"],
-                               infructueux=l["infructueux"]))
-        for e in m["evenements"]:
-            mm.evenements.append(Evenement(type=e["type"], date=e["date"], heure=e["heure"], detail=e["detail"],
-                                           source="excel", saisi_par="import Excel AFI"))
-        s.add(mm)
+        ajouter_marche_reel(s, m)
     for m in simule.MARCHES:
         mm = Marche(reference=m["reference"], objet_ar=m["objet_ar"], objet_fr=m["objet_fr"], nature=m["nature"],
                     nature_deduite=False, procedure=m["procedure"], delai_execution_j=m["delai_execution_j"],
@@ -186,7 +180,10 @@ def tout_charger() -> dict:
         r_m = charger_marches(s)
         s.add(Journal(role="systeme", action="chargement_base", objet="toutes les données",
                       details={"decret": r_decret, "passages_simules": r_sim, "marches": r_m}))
-    return {"decret": r_decret, "passages_simules": r_sim, "marches": r_m}
+    # jeux de données jamais chargés : version 1 depuis les fichiers de la configuration (puis synchronisation)
+    from ..donnees import amorcer
+    r_jeux = amorcer()
+    return {"decret": r_decret, "passages_simules": r_sim, "marches": r_m, "jeux_de_donnees": r_jeux}
 
 
 if __name__ == "__main__":

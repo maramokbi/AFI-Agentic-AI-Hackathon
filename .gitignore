@@ -8,3 +8,8 @@ donnees/index/
 *.gguf
 *.wav
 .env
+
+# Local AFI data and demo files
+AFI DATA/
+produit/site_local/
+temp-3arab-inspection/

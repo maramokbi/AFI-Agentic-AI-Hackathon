@@ -59,7 +59,7 @@ Avec Docker : `docker compose up -d` (image `pgvector/pgvector:pg17`, port 5433)
 cp .env.example .env            # renseigner RAFIK_DB_URL et le chemin du tableau Excel de l'AFI
 ollama pull qwen2.5:7b && ollama pull bge-m3
 cd backend && pip install -r requirements.txt
-python -m rafik.ingest.charger --vecteurs    # décret, tableau AFI, référentiel, données simulées, vecteurs (~1 min)
+python -m rafik.ingest.charger --vecteurs    # décret, tableaux AFI (version 1), référentiel, simulés, vecteurs
 cd ../frontend && npm install && npm run build
 cd ../backend && uvicorn rafik.api:app --port 8010      # puis http://127.0.0.1:8010
 ```
@@ -71,9 +71,9 @@ Démonstration reproductible : `RAFIK_DATE_REFERENCE=2026-11-28`.
 
 | Mesure | Résultat | Détail |
 |---|---|---|
-| Tests automatiques | **39 / 39** | `cd backend && python -m pytest` : référentiel relu dans le décret, seuils aux bornes, calendrier, données réelles, garde-fous, API |
-| Recherche (RAG) | **19 / 22** dans les 5 premiers, 14 / 22 en 1re position | `mesures/eval_recherche.md` (FR, AR, tunisien, arabizi ; hybride vs plein texte vs vecteurs) |
-| Agent de bout en bout | **11 / 11** scénarios | `mesures/eval_agent.md` : seuils, art. 104 en arabe, commission en tunisien, saisie en arabizi, refus, document piégé, version 2016, cohérence FR / AR |
+| Tests automatiques | **53 / 53** | `cd backend && python -m pytest` : référentiel relu dans le décret, seuils aux bornes, calendrier, données réelles, garde-fous, API, espace Admin (import, export puis réimport identique en Excel et CSV, modification propagée aux marchés et à Rafik, restauration, accès refusé sans session), comptes (demande, validation, rôles appliqués par le serveur, désactivation immédiate), réponses détaillées et questions de suite |
+| Recherche (RAG) | **19 / 22** dans les 5 premiers, 13 / 22 en 1re position | `mesures/eval_recherche.md` (FR, AR, tunisien, arabizi ; hybride vs plein texte vs vecteurs) |
+| Agent de bout en bout | **14 / 14** scénarios | `mesures/eval_agent.md` : seuils, art. 104 en arabe, commission en tunisien, saisie en arabizi, refus, document piégé, version 2016, cohérence FR / AR, plan prévisionnel FR / AR, réponse détaillée sans précision inventée. Chaque article trouvé est fourni au modèle dans ses deux langues (une question en arabe reçoit aussi le texte français) : l'art. 104 en arabe, cité à tort comme l'art. 108 auparavant, est désormais correct |
 | Temps de réponse | médiane **5,7 s**, max 16 s | GPU RTX A2000 8 Go (le premier appel charge le modèle : ~1 min) |
 | Version dans le temps | ✅ | un dossier de 2016 lit l'article 53 dans sa rédaction initiale (1er paragraphe : publication par voie de presse et site web) ; depuis le 11/05/2018, la publication sur TUNEPS figure au 1er paragraphe |
 
@@ -97,15 +97,123 @@ réponse ; sinon correction, puis réponse « mode sûr » construite par le cod
 6. **Textes** : article 53 lu au 15/03/2016 puis aujourd'hui ; calculs sans IA. **Journal** : chaque question avec
    ses outils, sources et contrôles.
 
-Liens directs : `/?role=dg`, `/marches/19_2026?langue=ar&demander=…`. Remise à zéro : `POST /api/demo/reinitialiser`
+Liens directs : `/?langue=ar`, `/marches/19_2026?demander=…`, `/?visite=1` (le rôle n'est appliqué que s'il est attribué à l'employé connecté). Remise à zéro : `POST /api/demo/reinitialiser`
 (rôle administrateur juridique).
+
+## Tableau de bord global et données
+
+Le tableau de bord a trois vues, chacune construite sur les données réelles de la version active :
+
+- **Synthèse** : indicateurs cliquables, « Actions à mener » classées par urgence (en retard, 7 jours, 30 jours) avec
+  « Enregistrer l'étape » (agent des marchés : le formulaire s'ouvre sur l'étape qui clôt l'échéance) et « Demander
+  à Rafik » ; graphiques : échéances des 8 prochaines semaines, lots, portefeuille par phase (cliquer filtre la liste
+  des marchés), ouvertures prévues au plan / réalisées par mois, montant par nature, durée des étapes (un point par
+  marché, médiane) ; points à vérifier.
+- **Tableau de suivi AFI** : le classeur tel que les agents le connaissent — mêmes groupes de colonnes (« Appel
+  d'offres », « Evaluation », « Commission Interne de Contrôle des Marchés », « Conseil d'administration »,
+  « Contrat »…), mêmes titres, même ordre de lignes, lots sous leur consultation — avec en-têtes figés, recherche,
+  filtres (suivi, « Nature d'AO »), tri par colonne, masquage de groupes de colonnes, pastilles de statut, colonne
+  ajoutée « Suivi Rafik » (statut recalculé, échéances dépassées, points à vérifier) et accès direct à la fiche.
+- **Plan prévisionnel** : les deux feuilles du plan (طلبات العروض, الإستشارات) avec leurs colonnes d'origine, une
+  frise prévu / réalisé par ligne et le rapprochement avec le tableau de suivi (automatique sur les mots de l'objet,
+  présenté « à vérifier »).
+
+### Espace Admin des données (`/admin`)
+
+Interface séparée de celle des employés (autre mise en page, accès par mot de passe `RAFIK_ADMIN_MOT_DE_PASSE`,
+session signée de 8 h) ; les trois rôles métier et leurs droits sont inchangés et n'y donnent pas accès.
+
+| Action | Effet |
+|---|---|
+| Importer / remplacer (.xlsx ou .csv) | Lecture, puis **aperçu des écarts** avant toute modification : marchés ajoutés / retirés, champs modifiés (avant → après), cellules, dates illisibles, étapes saisies qui perdraient leur marché. Rien ne change sans confirmation. |
+| Gérer les lignes | Corriger une cellule, ajouter ou supprimer une ligne, colonnes présentées par groupe comme dans le classeur. |
+| Exporter | Excel à la structure d'origine (groupes fusionnés, en-têtes, dates en dates, feuille de droite à gauche) ou CSV UTF-8 réimportable. Export de n'importe quelle version. |
+| Historique | Toutes les versions (initial, import, modification, restauration), avec auteur, fichier et commentaire ; restaurer crée une nouvelle version. |
+| Journal | Chaque opération et son résultat de synchronisation. |
+
+**Synchronisation.** Une seule version active par jeu de données (`jeu_donnees`, lignes cellule par cellule dans
+`ligne_source`). À chaque nouvelle version, les marchés, lots et étapes du tableau de suivi sont reconstruits par le
+même code que l'import d'origine ; les étapes saisies par les agents dans Rafik sont conservées. Échéances, alertes,
+indicateurs, vues et outils de Rafik relisent la base à chaque requête ; les écrans ouverts se rechargent seuls
+(interrogation toutes les 15 s et signal immédiat entre onglets) et affichent « Données mises à jour ». Rafik cite la
+version utilisée (« Tableau de suivi des marchés de l'AFI — version 3 du 30/11/2026 ») et dispose d'un outil
+`plan_previsionnel`. Les fichiers importés sont conservés dans `data/prive/sources/` (jamais dans Git).
+
+**Identité visuelle.** Couleurs de la charte graphique de l'AFI (bleus #17598B, #0A6FA9, #04B4E3, vert #008D36,
+orange #CE651B, jaune #FFED00, gris-bleu d'accompagnement), Arial pour le latin (charte) ; Monotype Koufi, police
+arabe de la charte, n'étant pas libre, l'arabe reste en IBM Plex Sans Arabic.
+
+## Accès des employés
+
+Plus de sélecteur de rôle : chaque employé se connecte avec **son nom et son mot de passe**.
+
+1. **Demande d'accès** (écran de connexion, onglet « Demander un accès ») : nom, mot de passe (8 caractères au
+   moins), service et message facultatifs. Le compte reste **en attente** : aucune donnée n'est accessible.
+2. **Validation** (espace Admin → Utilisateurs) : l'administrateur approuve la demande en attribuant **un ou
+   plusieurs** des trois rôles existants, ou la refuse. Il peut ensuite modifier les rôles, désactiver ou réactiver
+   un compte, fixer un nouveau mot de passe, ou créer directement un compte actif.
+3. **Travail** : l'employé ne voit et n'utilise que ce que permettent ses rôles ; s'il en a plusieurs, il choisit
+   son rôle de travail dans son menu. Les droits de chaque rôle (`droits.py`) sont **inchangés**.
+
+Le serveur applique tout : sans session valide, toute route `/api/` renvoie 401 ; un rôle non attribué demandé par
+l'en-tête est ignoré ; un retrait de rôle ou une désactivation prend effet immédiatement, même sur une session
+ouverte (le compte est relu à chaque requête). Mots de passe hachés PBKDF2-SHA256 (200 000 itérations), sessions
+signées HMAC de 12 h (secret dans `data/prive/`, jamais dans Git), limitation des essais. Demandes, décisions et
+connexions sont journalisées. `RAFIK_AUTH_ACTIVE=false` rétablit l'ancien sélecteur (tests automatiques uniquement).
+
+**Premier démarrage** : définir `RAFIK_ADMIN_MOT_DE_PASSE` dans `rafik/.env` (sinon l'espace Admin est désactivé et
+personne ne peut valider de compte), ouvrir `/admin` → Utilisateurs → « Créer un compte ».
+
+## Interface
+
+- **Accueil** : trois grands chiffres (échéances en retard, cette semaine, points à vérifier) et la liste « À faire
+  aujourd'hui », regroupée par règle (une ligne, un tampon par marché) avec « Enregistrer » et « Demander à Rafik » ;
+  avancement du plan prévisionnel (barre de progression) ; questions rapides.
+- **Analyses** : indicateurs et graphiques agrandis ; **« Ajouter un visuel »** : l'employé compose un graphique
+  (données : marchés, échéances ou plan ; mesure ; regroupement ; barres, colonnes ou anneau) calculé sur les données
+  réelles, aperçu avant ajout, enregistré par utilisateur ; un visuel sans au moins deux valeurs n'est pas proposé.
+  Palette catégorielle de la charte, vérifiée pour le daltonisme.
+- **Aide** (`/aide`) et **visite guidée** (lancée à la première connexion, puis depuis le menu ou `?visite=1`).
+- Chargements en squelette, états vides, messages d'erreur avec « Réessayer », notification après chaque action,
+  confirmations avant les actions irréversibles (Admin).
+
+## Rafik : réponses détaillées et questions de suite
+
+- « Explique », « résume », « détaille », « pourquoi », « اشرح », « لخص »… : réponse **détaillée et structurée**
+  (8 à 20 lignes, courtes sections) au lieu des 3 à 10 lignes habituelles.
+- Nouveau garde-fou : les précisions juridiques qui changent le sens d'une règle (« jours ouvrables », « avis réputé
+  favorable / tacite », « par défaut », « rejet implicite », « أيام عمل », « ضمني ») ne sont acceptées que si elles
+  figurent dans les textes renvoyés par les outils ; sinon correction, puis mode sûr.
+- Après chaque réponse, **2 à 3 questions de suite** construites par le code à partir des outils réellement appelés
+  (marché, article, plan, alertes…), dans la langue de la question ; jamais la question qui vient d'être posée.
+
+## Impression, exports, notifications
+
+- **Imprimer** (fiche marché, marchés, échéances, tableau de suivi AFI, plan, analyses, résultats de recherche) :
+  mise en page d'impression sans menus, panneau Rafik ni boutons.
+- **Excel** (petit bouton vert) : exporte exactement la vue affichée — filtres, tri, groupes de colonnes visibles et
+  lignes cochées (cases de sélection dans « Marchés » et « Tableau de suivi AFI ») ; dates et montants typés,
+  filtre automatique, rappel du filtre appliqué et de la version des données en tête du classeur.
+- **PV d'ouverture en Word** (.docx modifiable, toujours « PROJET À VALIDER ») en plus de la version imprimable.
+- **Notifications** (cloche et compteur) : échéances dépassées ou du jour (rouge), dans les 7 jours (orange), règles
+  et notes (violet), mises à jour des données (bleu), étapes enregistrées (vert) ; filtre par type, lu / non lu par
+  employé, lien direct vers l'écran concerné.
+- **Recherche dans les textes** : rapport d'analyse à côté des résultats (nombre, nature des textes, articles,
+  versions modifiées, pertinence relative, « Synthèse détaillée par Rafik ») ; une recherche en arabe affiche d'abord
+  les extraits arabes. Rafik répond dans la langue de la question (mode sûr compris) ; ses exemples suivent la langue
+  de l'interface.
+- **Durées** : durée entre deux étapes dans la chronologie du marché (couleur selon la longueur), étendue min–max et
+  médiane dans « Durée des étapes » ; progression de Rafik étape par étape avec chronomètre ; barre de chargement.
+- **Vos rôles** : après une attribution ou un changement de rôles, une fenêtre explique les responsabilités, ce que
+  l'employé peut et ne peut pas faire, avec des liens directs ; repris dans la page Aide.
 
 ## Données
 
 | Donnée | Origine | Statut |
 |---|---|---|
 | Décret 2014-1039 (FR + AR, consolidé) | legislation-securite.tn (base DCAF), contrôle sur lois.tn (JORT n° 22 du 18/03/2014) | Public, dans `data/corpus/` |
-| Tableau de suivi des marchés | AFI (dossier Input du hackathon) | **Lu sur place, jamais copié dans le dépôt** (noms de sociétés, montants) |
+| Tableau de suivi des marchés | AFI (dossier Input du hackathon) | **Lu sur place, jamais copié dans le dépôt** (noms de sociétés, montants) ; versions importées dans `data/prive/` |
+| Plan prévisionnel annuel 2026 (تحيين سبتمبر 2026) | AFI | Idem ; chemin `RAFIK_EXCEL_PLAN` |
 | 2 marchés en exécution, 2 notes internes, 1 fiche piégée | Rafik | **SIMULÉS**, signalés partout |
 | Jours fériés | Décret présidentiel 2021-223 ; fêtes religieuses = dates prévisionnelles | À confirmer chaque année |
 

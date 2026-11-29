@@ -108,6 +108,21 @@ def rechercher(question: str, date_faits: dt.date | None = None, role: str = "ag
             res[cle]["extraits"].setdefault(x["langue"], x["contenu"])
         if len(res) >= k:
             break
+    # chaque article trouvé est rendu dans ses deux langues : une question en arabe reçoit aussi le texte français
+    # (le modèle local raisonne mieux en français) et inversement ; la citation reste vérifiée sur le texte exact
+    manquants = {(x["texte"], x["numero"], x["version"]): lignes[pid]["article_id"]
+                 for pid in score for x in [lignes[pid]]}
+    a_completer = {manquants[c]: (c, l) for c, v in res.items() for l in ("fr", "ar")
+                   if l not in v["extraits"] and c in manquants}
+    if a_completer:
+        with session() as s:
+            rows = s.execute(text("""SELECT DISTINCT ON (article_id, langue) article_id, langue, contenu FROM passage
+                                     WHERE article_id = ANY(:ids) ORDER BY article_id, langue, ordre"""),
+                             {"ids": list({aid for aid in a_completer})}).mappings().all()
+        for x in rows:
+            for c, v in res.items():
+                if manquants.get(c) == x["article_id"]:
+                    v["extraits"].setdefault(x["langue"], x["contenu"])
     return list(res.values())
 
 

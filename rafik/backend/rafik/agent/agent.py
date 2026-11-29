@@ -59,19 +59,112 @@ CHOIX DE L'OUTIL
 - Un délai, une règle, une procédure, un article → rechercher_textes avec la question TRADUITE EN FRANÇAIS
   (ou lire_un_article si le numéro est connu ; pour une date passée, indique date_faits).
 - Une référence de marché (06/2026, SIM-01/2025) → etat_marche. Les échéances, retards, alertes → alertes.
+- Le plan prévisionnel, ce qui est programmé, prévu ou pas encore lancé (« المخطط التقديري ») → plan_previsionnel.
+- Les données de l'AFI viennent de la version active des tableaux (mise à jour par l'Admin des données) : cite la
+  source renvoyée par l'outil, avec sa version.
 
-FORME : réponds UNIQUEMENT en {langue}, sans jamais changer de langue ni d'écriture. Va droit au but : 3 à 10 lignes,
-listes courtes, pas de préambule.
+FORME : réponds UNIQUEMENT en {langue}, sans jamais changer de langue ni d'écriture. {forme}
 """
 
+FORME_COURTE = "Va droit au but : 3 à 10 lignes, listes courtes, pas de préambule."
+FORME_DETAILLEE = ("L'utilisateur demande une explication ou un résumé : réponse DÉTAILLÉE et structurée, 8 à 20 lignes, "
+                   "en 3 ou 4 courtes sections titrées dans la langue de la réponse (l'essentiel ; la règle et sa source ; "
+                   "ce qu'il faut faire ; points d'attention). Explique le raisonnement étape par étape. STRICT : chaque "
+                   "phrase doit venir des résultats des outils ; n'ajoute AUCUNE règle, exception, conséquence ni précision "
+                   "absente des extraits (par exemple : n'écris « jours ouvrables » que si le texte le dit ; si le texte ne "
+                   "dit pas ce qui se passe en cas de dépassement d'un délai, écris qu'il ne le précise pas). Pas de répétition.")
 
-def _consignes(role: str, langue: str, contexte_ui: dict | None) -> str:
+# « explique », « résume », « détaille »… : l'utilisateur veut plus qu'une réponse brève
+_DETAIL = re.compile(r"(expliqu|explication|résum|resum|synth[eè]s|détaill|detaill|en détail|en detail|pourquoi|"
+                     r"comment fonctionne|اشرح|إشرح|وضح|فسر|لخص|ملخص|بالتفصيل|تفاصيل|علاش|fasser|fassar|e4ra7|"
+                     r"echra7|ochrod|lakhes|9olli 3lech)", re.I)
+
+
+def demande_detaillee(message: str) -> bool:
+    return bool(_DETAIL.search(message or ""))
+
+
+# --------------------------------------------------------------------------- questions de suite
+_SUITES = {
+    "fr": {
+        "marche": ["Quelles sont les prochaines échéances du marché {ref} ?", "Quels points faut-il vérifier sur le marché {ref} ?",
+                   "Résume le dossier du marché {ref} étape par étape."],
+        "seuil": ["Quelle commission ouvre et évalue les offres en procédure simplifiée ?",
+                  "Quel est le délai minimum de publication d'un appel d'offres ?"],
+        "commission": ["Dans quel délai la commission de contrôle rend-elle son avis ?",
+                       "Explique la composition de la commission d'ouverture des offres."],
+        "alertes": ["Quels marchés ont des points à vérifier ?", "Résume la situation du portefeuille de marchés."],
+        "plan": ["Quels appels d'offres du plan prévisionnel ne sont pas encore lancés ?",
+                 "Quel est le coût estimé total du plan prévisionnel ?"],
+        "article": ["Explique l'article {art} en détail.", "Quels délais découlent de l'article {art} ?"],
+        "textes": ["Explique cette règle en détail avec ses sources.", "Quelles échéances sont dépassées ou proches cette semaine ?"],
+        "tdb": ["Quelles échéances sont dépassées ou proches cette semaine ?", "Quels marchés sont infructueux ou relancés ?"],
+        "defaut": ["Quelles échéances sont dépassées ou proches cette semaine ?",
+                   "Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ?"],
+    },
+    "ar": {
+        "marche": ["ما هي الآجال القادمة للصفقة {ref} ؟", "ما هي نقاط التثبت في الصفقة {ref} ؟", "لخص ملف الصفقة {ref} مرحلة بمرحلة."],
+        "seuil": ["أي لجنة تفتح العروض وتقيمها في الإجراءات المبسطة ؟", "ما هو الأجل الأدنى لنشر طلب العروض ؟"],
+        "commission": ["في أي أجل تبدي لجنة مراقبة الصفقات رأيها ؟", "اشرح تركيبة لجنة فتح العروض."],
+        "alertes": ["ما هي الصفقات التي فيها نقاط للتثبت ؟", "لخص وضعية محفظة الصفقات."],
+        "plan": ["ما هي طلبات العروض المدرجة بالمخطط التقديري التي لم تنطلق بعد ؟", "ما هي الكلفة التقديرية الجملية للمخطط ؟"],
+        "article": ["اشرح الفصل {art} بالتفصيل.", "ما هي الآجال المترتبة عن الفصل {art} ؟"],
+        "textes": ["اشرح هذه القاعدة بالتفصيل مع مصادرها.", "ما هي الآجال المنقضية أو القريبة هذا الأسبوع ؟"],
+        "tdb": ["ما هي الآجال المنقضية أو القريبة هذا الأسبوع ؟", "ما هي الصفقات غير المثمرة أو المعادة ؟"],
+        "defaut": ["ما هي الآجال المنقضية أو القريبة هذا الأسبوع ؟", "أشغال بقيمة 480 ألف دينار، هل يمكن إبرامها وفق الإجراءات المبسطة ؟"],
+    },
+}
+
+
+def questions_de_suite(message: str, appels: list[dict], langue: str, deja: list[str] | None = None,
+                       detail: bool = False) -> list[str]:
+    """2 à 3 questions de suite construites par le code à partir des outils réellement appelés (aucune invention :
+    chaque question porte sur une référence, un article ou un sujet présent dans l'échange)."""
+    t = _SUITES["ar" if langue in ("ar", "tn") else "fr"]
+    outils = [a["outil"] for a in appels]
+    refs = re.findall(r"\b(SIM-\d{2}/\d{4}|\d{1,2}/20\d{2})\b", message or "")
+    for a in appels:
+        r = (a.get("arguments") or {}).get("reference")
+        if r:
+            refs.append(r)
+    arts = [(a.get("arguments") or {}).get("numero") for a in appels if a["outil"] == "lire_un_article"]
+    out: list[str] = []
+    if refs:
+        out += [q.format(ref=refs[0]) for q in t["marche"]]
+    if "plan_previsionnel" in outils:
+        out += t["plan"]
+    if "verifier_seuil" in outils:
+        out += t["seuil"]
+    if "commission_competente" in outils:
+        out += t["commission"]
+    if arts and arts[0]:
+        out += [q.format(art=arts[0]) for q in t["article"]]
+    if "alertes" in outils:
+        out += t["alertes"]
+    if "tableau_de_bord" in outils or "lister_marches" in outils:
+        out += t["tdb"]
+    if "rechercher_textes" in outils and not out:
+        out += t["textes"]
+    if not out:
+        out = list(t["defaut"])
+    if detail:  # la réponse est déjà détaillée : pas de nouvelle demande d'explication sur le même sujet
+        out = [q for q in out if not re.match(r"(Explique|Résume|اشرح|لخص)", q)] or list(t["defaut"])
+    vus = {(message or "").strip().lower(), *[(x or "").strip().lower() for x in (deja or [])]}
+    res = []
+    for q in out:
+        if q.strip().lower() not in vus and q not in res:
+            res.append(q)
+    return res[:3]
+
+
+def _consignes(role: str, langue: str, contexte_ui: dict | None, detail: bool = False) -> str:
     ctx = ""
     if contexte_ui and contexte_ui.get("marche"):
         ctx = (f"L'utilisateur consulte actuellement la fiche du marché {contexte_ui['marche']} : si la question ne "
                f"précise pas de marché, elle porte sur celui-ci.\n")
     return CONSIGNES.format(aujourd_hui=reglages().aujourd_hui().strftime("%d/%m/%Y (%A)"),
-                            role=ROLES[role]["libelle"], contexte=ctx, langue=LANGUES[langue])
+                            role=ROLES[role]["libelle"], contexte=ctx, langue=LANGUES[langue],
+                            forme=FORME_DETAILLEE if detail else FORME_COURTE)
 
 
 _SALUTATIONS = re.compile(r"^\s*(bonjour|bonsoir|salut|merci|ok|d'accord|aslema|ahla|salam|مرحبا|شكرا|السلام عليكم|"
@@ -103,7 +196,9 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
         return
 
     ctx = {"role": role, "propositions": [], "documents": [], "message": message}
-    messages = [{"role": "system", "content": _consignes(role, langue_redac, contexte_ui)}]
+    detail = demande_detaillee(message)
+    messages = [{"role": "system", "content": _consignes(role, langue_redac, contexte_ui, detail)}]
+    historique_q = [str(h.get("content", "")) for h in (historique or []) if h.get("role") == "user"]
     for h in (historique or [])[-8:]:
         if h.get("role") in ("user", "assistant") and h.get("content"):
             messages.append({"role": h["role"], "content": str(h["content"])[:2000]})
@@ -187,11 +282,11 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
         else:
             reponse = reponse or ""
     except MoteurIndisponible:
-        texte, srcs = _mode_degrade(message, ctx)
+        texte, srcs = _mode_degrade(message, ctx, langue)
         controles = {"mode": "degrade", "raison": "Moteur d'IA local indisponible : réponse construite par le code."}
         eid = _journaliser(session_id, role, langue, message, texte, appels, srcs, controles, debut)
         yield _evt("reponse", texte=texte, sources=_dedup(srcs), controles=controles, propositions=ctx["propositions"],
-                   documents=ctx["documents"], echange_id=eid)
+                   documents=ctx["documents"], echange_id=eid, suites=questions_de_suite(message, appels, langue))
         return
 
     # 2. contrôles déterministes de la réponse
@@ -246,8 +341,10 @@ def repondre(message: str, historique: list[dict] | None = None, role: str = "ag
     controles["duree_ms"] = int((time.time() - debut) * 1000)
     srcs = _dedup(sources)
     eid = _journaliser(session_id, role, langue, message, reponse, appels, srcs, controles, debut)
+    controles["reponse_detaillee"] = detail
     yield _evt("reponse", texte=reponse, sources=srcs, controles=controles, propositions=ctx["propositions"],
-               documents=ctx["documents"], echange_id=eid)
+               documents=ctx["documents"], echange_id=eid,
+               suites=[] if ctx["propositions"] else questions_de_suite(message, appels, langue, historique_q, detail))
 
 
 def _texte_proposition(p: dict, langue: str) -> str:
@@ -279,7 +376,8 @@ def _dedup(sources: list[dict]) -> list[dict]:
 def _mode_sur(resultats_json: list[str], langue: str) -> str:
     """Réponse construite par le code à partir des résultats des outils (aucune reformulation par l'IA)."""
     import json
-    lignes = ["Réponse établie directement à partir des données (mode sûr) :"]
+    lignes = ["جواب محرر مباشرة من المعطيات (وضع آمن) :" if langue in ("ar", "tn")
+              else "Réponse établie directement à partir des données (mode sûr) :"]
     for js in resultats_json:
         try:
             r = json.loads(js)
@@ -307,12 +405,20 @@ def _mode_sur(resultats_json: list[str], langue: str) -> str:
             lignes.append(f"• [{r['reference']}] {(r['contenu_fr'] or '')[:400]}…")
         if "echeance" in r and "calcul" in r:
             lignes.append(f"• Échéance : {r['echeance']} — " + " ; ".join(r["calcul"]))
+        if "synthese" in r and isinstance(r.get("lignes"), list):
+            sy = r["synthese"]
+            lignes.append(f"• Plan prévisionnel : {sy.get('lignes')} lignes, coût estimé {sy.get('cout_total_kdt')} k DT, "
+                          f"{sy.get('lances')} appels d'offres lancés sur {sy.get('appels_offres')}.")
+            for l in r["lignes"][:8]:
+                etat = (f"lancé ({l['lance_sous_reference']})" if l["lance_sous_reference"]
+                        else "aucune correspondance trouvée dans le tableau de suivi")
+                lignes.append(f"  – {l['objet'][:80]} : ouverture prévue {l['ouverture_prevue'] or '—'}, {etat}")
     return "\n".join(lignes) if len(lignes) > 1 else ""
 
 
-def _mode_degrade(message: str, ctx: dict) -> tuple[str, list[dict]]:
+def _mode_degrade(message: str, ctx: dict, langue: str = "fr") -> tuple[str, list[dict]]:
     """Sans IA : détection simple de l'intention et réponse construite par les outils."""
-    from .outils import alertes, etat_marche, lire_un_article, rechercher_textes
+    from .outils import alertes, etat_marche, lire_un_article, plan_previsionnel, rechercher_textes
     srcs: list[dict] = []
     ref = re.search(r"\b(SIM-\d{2}/\d{4}|\d{1,2}/\d{4})\b", message, re.I)
     art = re.search(r"(?:art(?:icle)?\.?\s*|الفصل\s*)(\d{1,3})", message, re.I)
@@ -322,12 +428,15 @@ def _mode_degrade(message: str, ctx: dict) -> tuple[str, list[dict]]:
         r = lire_un_article(ctx, int(art.group(1)))
     elif re.search(r"alerte|échéance|retard|آجال|تنبيه", message, re.I):
         r = alertes(ctx)
+    elif re.search(r"prévisionnel|previsionnel|programm|المخطط|التقديري|مبرمج", message, re.I):
+        r = plan_previsionnel(ctx, non_lances=bool(re.search(r"pas encore|non lanc|(?<!\w)لم(?!\w)", message, re.I)))
     else:
         r = rechercher_textes(ctx, message)
     r, _ = garde.assainir_resultat(r)
     srcs = r.get("sources", [])
-    corps = _mode_sur([en_json({k: v for k, v in r.items() if k != "sources"})], "fr")
-    entete = "⚠️ Moteur d'IA indisponible : réponse construite directement par Rafik à partir des données.\n\n"
+    corps = _mode_sur([en_json({k: v for k, v in r.items() if k != "sources"})], langue)
+    entete = ("⚠️ محرك الذكاء الاصطناعي غير متاح : جواب محرر مباشرة من المعطيات.\n\n" if langue in ("ar", "tn") else
+              "⚠️ Moteur d'IA indisponible : réponse construite directement par Rafik à partir des données.\n\n")
     return entete + (corps or r.get("erreur", "Aucune information trouvée. Contacter le service des marchés.")), srcs
 
 

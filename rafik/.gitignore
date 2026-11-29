@@ -13,3 +13,4 @@ frontend/dist/
 # Le tableau Excel de l'AFI (noms de sociétés, montants) est lu depuis Input/, jamais copié ici
 *.xlsx
 *.xls
+frontend/tsconfig.tsbuildinfo

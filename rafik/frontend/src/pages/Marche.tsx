@@ -1,7 +1,8 @@
-import { ArrowLeft, FilePlus2, FileText } from "lucide-react";
+import { ArrowLeft, FilePlus2, FileText, FileType2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api, type Marche as M } from "../api";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { api, lienApi, telecharger, type Marche as M } from "../api";
+import { BoutonImprimer } from "../composants/Outils";
 import { EcheanceLigne } from "../composants/EcheanceLigne";
 import { useApp } from "../contexte";
 import { dateCourte, montant } from "../format";
@@ -9,9 +10,12 @@ import { Bouton, Categorie, Etat, Simule, Titre, useDonnees } from "../ui";
 
 export function Marche() {
   const { ref = "" } = useParams();
-  const { langue, setMarcheCourant, poserQuestion, role, t } = useApp();
+  const { langue, setMarcheCourant, poserQuestion, role, t, notifier } = useApp();
   const { donnees: m, erreur, recharger } = useDonnees<M>(`/api/marches/${ref}`);
-  const [formulaire, setFormulaire] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // « ?etape=rapport_evaluation » (depuis une action du tableau de bord) : formulaire ouvert sur cette étape
+  const etapeDemandee = params.get("etape");
+  const [formulaire, setFormulaire] = useState(() => !!etapeDemandee && role === "agent_marches");
   useEffect(() => {
     setMarcheCourant(ref.replace("_", "/"));
     return () => setMarcheCourant(null);
@@ -46,10 +50,15 @@ export function Marche() {
             title={role !== "agent_marches" ? "Réservé à l'agent des marchés" : undefined}>
             <FilePlus2 size={15} /> {t("enregistrer_evenement")}
           </Bouton>
-          <a href={`/api/documents/pv_ouverture/${ref}`} target="_blank" rel="noreferrer"
+          <a href={lienApi(`/api/documents/pv_ouverture/${ref}`)} target="_blank" rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md border border-line-2 px-3 py-1.5 text-[14px] font-medium hover:border-ink">
             <FileText size={15} /> {t("projet_pv")}
           </a>
+          <button type="button" onClick={() => telecharger(`/api/documents/pv_ouverture/${ref}/word`).then(() => notifier("Projet de PV téléchargé (Word, modifiable)")).catch((e) => notifier(e.message, "erreur"))}
+            className="no-print inline-flex items-center gap-1.5 rounded-md border border-[#2b579a]/50 px-3 py-1.5 text-[14px] font-medium text-[#2b579a] hover:bg-[#2b579a]/10">
+            <FileType2 size={15} /> PV Word
+          </button>
+          <BoutonImprimer titre={`Marché ${m.reference}`} />
           <Bouton ton="contour" onClick={() => poserQuestion(`Fais le point sur le marché ${m.reference} : où en est-il, quelles échéances et quels points vérifier ?`)}>
             {t("demander")}
           </Bouton>
@@ -108,7 +117,8 @@ export function Marche() {
           )}
         </div>
       </div>
-      {formulaire && <FormulaireEvenement m={m} fermer={() => setFormulaire(false)} apres={recharger} />}
+      {formulaire && <FormulaireEvenement m={m} typeInitial={etapeDemandee || undefined}
+        fermer={() => { setFormulaire(false); if (etapeDemandee) setParams((p) => { p.delete("etape"); return p; }); }} apres={recharger} />}
     </div>
   );
 }
@@ -131,6 +141,8 @@ function Chronologie({ m }: { m: M }) {
     .sort((a, b) => a.it.date.localeCompare(b.it.date) || RANG_GENRE[a.it.genre] - RANG_GENRE[b.it.genre] || a.i - b.i)
     .map(({ it }) => it);
 
+  const jours = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
+  const precedente = (i: number) => { for (let k = i - 1; k >= 0; k--) if (items[k].genre === "etape") return items[k]; return null; };
   return (
     <ol className="relative ms-2 border-s border-line-2">
       {items.map((it, i) => it.genre === "auj" ? (
@@ -143,6 +155,9 @@ function Chronologie({ m }: { m: M }) {
           <div className="flex flex-wrap items-baseline gap-x-3">
             <span className={`tampon tnum ${it.genre === "etape" ? "text-olive" : "text-saffron"}`}>{dateCourte(it.date)}</span>
             <span className={`font-medium ${it.genre === "etape" ? "text-ink" : "text-saffron"}`}>{it.genre === "echeance" ? "Échéance : " : ""}{it.titre}</span>
+            {it.genre === "etape" && (() => { const p = precedente(i); const d = p ? jours(p.date, it.date) : null;
+              return d != null && d > 0 ? <span title={langue === "ar" ? "المدة منذ المرحلة السابقة" : "Durée depuis l'étape précédente"}
+                className={`rounded-full px-2 py-px text-[11.5px] font-medium tnum ${d > 60 ? "bg-stamp-soft text-stamp" : d > 30 ? "bg-saffron-soft text-saffron" : "bg-paper text-ink-2"}`}>+{d} j</span> : null; })()}
           </div>
           {it.detail && <p className="mt-0.5 text-[13px] text-ink-3" dir="auto">{it.detail}</p>}
           {it.source === "saisie" && <p className="text-[12px] text-olive">Saisi dans Rafik et confirmé</p>}
@@ -152,10 +167,10 @@ function Chronologie({ m }: { m: M }) {
   );
 }
 
-function FormulaireEvenement({ m, fermer, apres }: { m: M; fermer: () => void; apres: () => void }) {
-  const { t, rafraichir } = useApp();
+function FormulaireEvenement({ m, fermer, apres, typeInitial }: { m: M; fermer: () => void; apres: () => void; typeInitial?: string }) {
+  const { t, rafraichir, notifier } = useApp();
   const { donnees: ref } = useDonnees<any>("/api/referentiels");
-  const [type, setType] = useState("ouverture_plis");
+  const [type, setType] = useState(typeInitial || "ouverture_plis");
   const [date, setDate] = useState(m.aujourd_hui);
   const [detail, setDetail] = useState("");
   const [piece, setPiece] = useState("");
@@ -167,6 +182,7 @@ function FormulaireEvenement({ m, fermer, apres }: { m: M; fermer: () => void; a
     try {
       await api.post(`/api/marches/${m.reference.replace("/", "_")}/evenements`, { type, date, detail, piece, confirme });
       apres(); rafraichir(); fermer();
+      notifier(`Étape enregistrée pour ${m.reference} : échéances recalculées`);
     } catch (e: any) { setErreur(e.message); }
   }
   return (

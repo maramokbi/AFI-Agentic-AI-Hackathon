@@ -20,10 +20,37 @@ export function useDonnees<T>(chemin: string | null) {
   return { donnees, erreur, recharger: () => setN((x) => x + 1) };
 }
 
-export function Etat({ erreur, children }: { erreur: string | null; children?: ReactNode }) {
-  const { t } = useApp();
-  if (erreur) return <p role="alert" className="border-s-4 border-stamp bg-stamp-soft px-4 py-3 text-stamp">{erreur}</p>;
-  return <p className="px-1 py-6 text-ink-3">{children ?? t("chargement")}</p>;
+/** Chargement (squelette animé) ou erreur (message + bouton « Réessayer »). */
+export function Etat({ erreur, children, reessayer }: { erreur: string | null; children?: ReactNode; reessayer?: () => void }) {
+  const { t, langue } = useApp();
+  if (erreur) return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-stamp/30 bg-stamp-soft px-4 py-3 text-stamp">
+      <span className="flex-1">{erreur}</span>
+      <button type="button" onClick={reessayer ?? (() => window.location.reload())}
+        className="rounded-md border border-stamp/40 bg-panel px-3 py-1 text-[13px] font-medium hover:bg-stamp-soft">
+        {langue === "ar" ? "إعادة المحاولة" : "Réessayer"}
+      </button>
+    </div>
+  );
+  return (
+    <div aria-busy="true" aria-label={t("chargement")} className="space-y-3 py-2">
+      {children ? <p className="text-ink-3">{children}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="squelette h-24 rounded-xl" />)}</div>
+      <div className="squelette h-48 rounded-xl" />
+    </div>
+  );
+}
+
+/** État vide : une icône, une phrase, éventuellement une action. */
+export function Vide({ titre, texte, action }: { titre: string; texte?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed border-line-2 px-6 py-8 text-center">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-olive-soft text-olive" aria-hidden>✓</span>
+      <p className="font-medium text-ink">{titre}</p>
+      {texte && <p className="max-w-md text-[13.5px] text-ink-3">{texte}</p>}
+      {action}
+    </div>
+  );
 }
 
 export function Categorie({ code }: { code: string }) {

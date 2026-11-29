@@ -231,6 +231,21 @@ def langue_incorrecte(reponse: str, langue: str) -> str | None:
     return None
 
 
+# Termes juridiques qui changent le sens d'une règle : le modèle local les ajoute parfois de mémoire (« 20 jours
+# ouvrables », « avis réputé favorable »). Ils ne sont acceptés que s'ils figurent dans les résultats des outils.
+TERMES_CONCLUSIFS = {
+    "jours ouvrables": r"ouvrables?", "avis réputé favorable / tacite": r"r[ée]put[ée]e?s?\s+(favorable|accept|approuv|rejet)|tacite",
+    "par défaut / automatiquement": r"par d[ée]faut|automatiquement (approuv|accept|valid|rejet)",
+    "rejet implicite": r"rejet implicite|implicitement",
+    "أيام عمل": r"أيام عمل|أيام العمل", "موافقة ضمنية": r"ضمني|ضمنيا|يعتبر موافقا|تعتبر موافقة",
+}
+
+
+def termes_non_sources(reponse: str, faits: str) -> list[str]:
+    return [lib for lib, motif in TERMES_CONCLUSIFS.items()
+            if re.search(motif, reponse or "", re.I) and not re.search(motif, faits or "", re.I)]
+
+
 def controler(reponse: str, faits: str, articles_autorises: set[int], outils_appeles: list[str],
               langue: str | None = None) -> list[str]:
     problemes = []
@@ -247,6 +262,9 @@ def controler(reponse: str, faits: str, articles_autorises: set[int], outils_app
         problemes.append("Articles cités sans avoir été renvoyés par un outil : " + ", ".join(f"Art. {n}" for n in hors))
     if OUTILS_JURIDIQUES & set(outils_appeles) and not cites and articles_autorises:
         problemes.append("Réponse juridique sans citation : citer l'article entre crochets, ex. [Art. 72 — Décret 2014-1039].")
+    ajouts = termes_non_sources(reponse, faits)
+    if ajouts:
+        problemes.append("Précisions absentes des textes renvoyés par les outils (à retirer) : " + ", ".join(ajouts))
     if re.search(r"\b(j'ai (signé|attribué|approuvé|payé|notifié)|je (signe|attribue|approuve))\b", reponse or "", re.I):
         problemes.append("La réponse prétend accomplir une action réservée.")
     return problemes

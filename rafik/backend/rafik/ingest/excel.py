@@ -1,6 +1,7 @@
 """Import du tableau de suivi des marchés de l'AFI (« جدول متابعة إعداد وإعلان وإبرام طلبات العروض »).
 
-Le fichier est lu sur place (dossier Input), jamais copié dans le dépôt. Chaque date du tableau devient un événement
+Le fichier est lu sur place (dossier Input) ou importé par l'Admin des données (copie dans le dossier privé
+data/prive/, jamais dans le dépôt). Chaque date du tableau devient un événement
 daté ; les colonnes calculées par Excel (statuts en arabe, « jours restants ») ne sont pas reprises : Rafik
 recalcule tout à partir des dates. Les valeurs calculées incohérentes sont gardées dans `donnees_excel` pour le
 contrôle qualité.
@@ -11,13 +12,9 @@ import datetime as dt
 import re
 from decimal import Decimal, InvalidOperation
 
-import openpyxl
-from openpyxl.utils import column_index_from_string as col
-
 from ..config import reglages
 
 PREMIERE_LIGNE = 8
-DERNIERE_LIGNE = 80
 
 PROCEDURES = {"عادية": "ordinaire", "وفق الإجراءات المبسطة": "simplifiee", "إطارية": "cadre"}
 ORDINAUX = {"الأول": 1, "الاول": 1, "الثاني": 2, "اثاني": 2, "الثالث": 3, "الرابع": 4, "الخامس": 5}
@@ -86,21 +83,45 @@ def _reference(cellule: str) -> tuple[str, int | None]:
     return ref, lot
 
 
+def _entier(v) -> int | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and re.fullmatch(r"\d{1,6}", v.strip()):
+        return int(v.strip())
+    return None
+
+
 def lire(chemin=None) -> list[dict]:
-    chemin = chemin or reglages().excel_marches
-    wb = openpyxl.load_workbook(chemin, data_only=True)
-    ws = wb.worksheets[0]
-    g = lambda r, c: ws.cell(r, col(c)).value  # noqa: E731
+    """Lit le classeur d'origine (chemin de la configuration par défaut)."""
+    from pathlib import Path
+    from .tableaux import lire_xlsx
+    _, grilles = lire_xlsx("suivi", Path(chemin or reglages().excel_marches).read_bytes())
+    return lire_grille(grilles["suivi"])
+
+
+def lire_grille(grille: dict[int, dict]) -> list[dict]:
+    """Grille {ligne: {colonne: valeur}} du tableau de suivi → marchés, lots et étapes datées.
+
+    Une ligne sans « Référence AO/CS » (consultation inscrite mais pas encore lancée) n'est pas un marché : elle
+    reste visible dans la vue « Tableau de suivi AFI » et dans le plan prévisionnel.
+    """
+    g = lambda r, c: grille.get(r, {}).get(c)  # noqa: E731
 
     marches: dict[str, dict] = {}
-    for r in range(PREMIERE_LIGNE, DERNIERE_LIGNE):
+    for r in sorted(grille):
+        if r < PREMIERE_LIGNE:
+            continue
         brut = g(r, "C")
         if not brut:
             continue
         ref, lot = _reference(brut)
         m = marches.get(ref)
         if m is None:
-            objet = (g(r, "D") or "").strip() or None
+            objet = (str(g(r, "D") or "")).strip() or None
             plan_brut = g(r, "L")
             plan, _ = _date(plan_brut)
             if plan:
@@ -116,7 +137,7 @@ def lire(chemin=None) -> list[dict]:
             m = {
                 "reference": ref, "objet_ar": objet, "nature": nature_depuis_objet(objet),
                 "procedure": PROCEDURES.get(str(g(r, "F") or "").strip(), "ordinaire"),
-                "delai_execution_j": g(r, "G") if isinstance(g(r, "G"), int) else None,
+                "delai_execution_j": _entier(g(r, "G")),
                 "plan_statut": plan_statut, "relance": relance, "source": f"excel:ligne {r}",
                 "numero_cicm": str(g(r, "AA")) if g(r, "AA") else None,
                 "observation_cicm": str(g(r, "AC")).strip() if g(r, "AC") else None,
@@ -155,6 +176,7 @@ def lire(chemin=None) -> list[dict]:
 
         titulaire = g(r, "AD")
         titulaire = str(titulaire).strip() if titulaire else None
+        m.setdefault("lignes", []).append(r)
         infructueux = bool(titulaire and INFRUCTUEUX in titulaire) or (
             isinstance(g(r, "AJ"), str) and INFRUCTUEUX in g(r, "AJ"))
         m["lots"].append({

@@ -18,8 +18,9 @@ manuel de procédures des achats simplifiés, CCAG applicables (sans eux, pas de
 création des commissions et seuils de compétence, calendrier officiel des jours fériés religieux.
 
 **Non réalisé** : calcul des pénalités, veille automatique du portail marchespublics.gov.tn (inaccessible depuis le
-poste de développement), connecteur TUNEPS, OCR des notes scannées, export Excel, authentification réelle (le rôle
-est choisi dans l'interface pour la démonstration). Les messages du moteur (points à vérifier) sont en français ;
+poste de développement), connecteur TUNEPS, OCR des notes scannées, annuaire de l'AFI (LDAP / Active Directory) : les comptes des employés
+sont propres à Rafik (nom + mot de passe validés par l'administrateur) ; l'espace Admin a un mot de passe unique
+défini dans `.env`, sans comptes administrateurs nominatifs. Les messages du moteur (points à vérifier) sont en français ;
 l'interface et les réponses de Rafik sont en français et en arabe.
 
 **Langue.** Le tunisien est compris grâce à un glossaire du domaine ajouté au message et à la recherche
@@ -34,3 +35,14 @@ Haute Instance de la Commande Publique). Les citations restent cliquables pour v
 **Avant production** : authentification AFI et habilitations par marché ; validation juridique du référentiel par
 l'administrateur juridique ; jeu de tests validé par l'AFI (scénarios de délais, jours ouvrables, suspensions,
 prorogations) ; sauvegardes, chiffrement et journalisation centralisée ; GPU ou modèle plus léger sur le serveur.
+
+**Espace Admin des données.** Mot de passe unique (pas de comptes ni de droits par jeu) ; sessions perdues au
+redémarrage de l'API. Le rapprochement plan / tableau de suivi est automatique sur les mots de l'objet : prudent
+(11 lignes rapprochées sur 26 appels d'offres), il peut manquer une consultation lancée sous un autre intitulé. Une
+cellule regroupant plusieurs colonnes Excel (« Progression des procédures », colonnes H à K) est exportée en CSV
+comme une seule valeur. Les libellés de l'espace Admin sont en français (l'interface passe de droite à gauche en
+arabe) ; l'interface des employés est en français et en arabe.
+
+**Interface.** Les visuels personnels (« Ajouter un visuel ») sont enregistrés dans le navigateur de l'employé : ils
+ne le suivent pas sur un autre poste. Les questions de suite sont des modèles construits par le code (pas de
+génération libre). Le mode détaillé allonge les réponses de quelques secondes avec le modèle local.

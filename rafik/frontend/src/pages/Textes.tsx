@@ -1,11 +1,71 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
+import { BoutonImprimer } from "../composants/Outils";
 import { api } from "../api";
 import { useApp } from "../contexte";
 import { dateCourte, montant } from "../format";
 import { Bouton, Etat, Simule, Tampon, Titre, useDonnees } from "../ui";
 
 const RANGS: Record<string, string> = { reglementaire: "Texte réglementaire", doctrine: "Doctrine / guide", interne: "Document interne AFI", contractuel: "Document contractuel" };
+
+/** Rapport d'analyse des résultats : répartition, articles, versions, pertinence relative, synthèse par Rafik. */
+function RapportRecherche({ res, q, date, arabe }: { res: any[]; q: string; date: string; arabe: boolean }) {
+  const { poserQuestion, langue } = useApp();
+  const ar = langue === "ar";
+  const parRang: Record<string, number> = {};
+  for (const r of res) parRang[r.rang] = (parRang[r.rang] ?? 0) + 1;
+  const articles: number[] = res.filter((r) => r.texte === "D2014-1039").map((r) => r.article);
+  const modifies = res.filter((r) => r.version !== "initiale").length;
+  const simules = res.filter((r) => r.simule).length;
+  const uneLangue = res.filter((r) => !r.extraits?.fr || !r.extraits?.ar).length;
+  return (
+    <aside className="carte h-fit space-y-4 p-5 lg:sticky lg:top-4" aria-label="Rapport d'analyse">
+      <div>
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{ar ? "تقرير البحث" : "Rapport d'analyse"}</p>
+        <p className="mt-1 text-[15px] font-semibold text-ink" dir="auto">« {q} »</p>
+        <p className="text-[12.5px] text-ink-3">
+          {date ? (ar ? "النص الساري في " : "Version en vigueur le ") + dateCourte(date) : (ar ? "النص الساري اليوم" : "Version en vigueur aujourd'hui")}
+          {" · "}{arabe ? (ar ? "سؤال بالعربية" : "question en arabe") : (ar ? "سؤال بالفرنسية" : "question en français")}
+        </p>
+      </div>
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-paper p-2"><dt className="text-[11.5px] text-ink-3">{ar ? "نتائج" : "Résultats"}</dt><dd className="text-[20px] font-bold tnum">{res.length}</dd></div>
+        <div className="rounded-lg bg-paper p-2"><dt className="text-[11.5px] text-ink-3">{ar ? "فصول" : "Articles"}</dt><dd className="text-[20px] font-bold tnum">{articles.length}</dd></div>
+        <div className="rounded-lg bg-paper p-2"><dt className="text-[11.5px] text-ink-3">{ar ? "منقحة" : "Modifiés"}</dt><dd className="text-[20px] font-bold tnum">{modifies}</dd></div>
+      </dl>
+      <div>
+        <p className="mb-1.5 text-[13px] font-medium text-ink">{ar ? "حسب نوع النص" : "Par nature de texte"}</p>
+        <ul className="space-y-1 text-[13px]">
+          {Object.entries(parRang).map(([k, n]) => (
+            <li key={k} className="flex items-center gap-2"><span className="flex-1 text-ink-2">{RANGS[k] ?? k}</span>
+              <span className="h-2 rounded-full bg-afi-2" style={{ width: `${(n / res.length) * 90}px` }} />
+              <span className="w-5 text-end font-semibold tnum">{n}</span></li>
+          ))}
+        </ul>
+      </div>
+      {articles.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium text-ink">{ar ? "الفصول المعنية" : "Articles concernés"}</p>
+          <div className="flex flex-wrap gap-1.5">{articles.map((n) => <Tampon key={n} libelle={`Art. ${n}`} numero={n} date={date || undefined} />)}</div>
+        </div>
+      )}
+      <ul className="space-y-1 text-[12.5px] text-ink-3">
+        {modifies > 0 && <li>• {modifies} {ar ? "نتيجة في صيغتها المنقحة (2018)" : "résultat(s) dans leur version modifiée (2018)"}</li>}
+        {simules > 0 && <li>• {simules} {ar ? "وثيقة افتراضية" : "document(s) SIMULÉ(S)"}</li>}
+        {uneLangue > 0 && <li>• {uneLangue} {ar ? "نتيجة بلغة واحدة" : "résultat(s) dans une seule langue"}</li>}
+        <li>• {ar ? "المصدر : الأمر 2014-1039 والوثائق المصادق عليها ؛ الرائد الرسمي هو المرجع." : "Source : décret 2014-1039 et documents validés ; le JORT fait foi."}</li>
+      </ul>
+      <button type="button" disabled={!articles.length}
+        onClick={() => poserQuestion(arabe || ar ? "لخص ما تقوله الفصول " + articles.join("، ") + " حول : " + q
+          : "Résume ce que disent les articles " + articles.join(", ") + " sur : " + q)}
+        className="w-full rounded-lg bg-afi px-3 py-2 text-[13.5px] font-medium text-white hover:bg-ink disabled:opacity-40">
+        {ar ? "ملخص مفصل من رفيق" : "Synthèse détaillée par Rafik"}
+      </button>
+    </aside>
+  );
+}
+
+const ARABE = /[\u0600-\u06FF]/;
 
 export function Textes() {
   const { t, langue, ouvrirArticle } = useApp();
@@ -14,13 +74,16 @@ export function Textes() {
   const { donnees: sommaire } = useDonnees<any>(`/api/textes/D2014-1039/articles${date ? `?date=${date}` : ""}`);
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any[] | null>(null);
+  const [qRes, setQRes] = useState("");
+  const [encours, setEncours] = useState(false);
   const [filtre, setFiltre] = useState("");
 
   async function chercher(e: React.FormEvent) {
     e.preventDefault();
     if (q.trim().length < 2) return;
-    setRes(null);
-    setRes(await api.get(`/api/recherche?q=${encodeURIComponent(q)}${date ? `&date=${date}` : ""}`));
+    setRes(null); setEncours(true);
+    try { setRes(await api.get(`/api/recherche?q=${encodeURIComponent(q)}${date ? `&date=${date}` : ""}`)); setQRes(q); }
+    finally { setEncours(false); }
   }
   if (!textes) return <Etat erreur={erreur} />;
   const arts = (sommaire?.articles ?? []).filter((a: any) => !filtre || `${a.numero} ${a.section ?? ""} ${a.apercu}`.toLowerCase().includes(filtre.toLowerCase()));
@@ -46,10 +109,13 @@ export function Textes() {
           <label className="flex items-center gap-2 text-[13px] text-ink-2">{t("lire_a_la_date")}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded border border-line-2 px-2 py-1 tnum" />
           </label>
-          <Bouton type="submit">Chercher</Bouton>
+          <Bouton type="submit" disabled={encours}>{encours ? (langue === "ar" ? "جار البحث…" : "Recherche…") : (langue === "ar" ? "بحث" : "Chercher")}</Bouton>
+          {res && <BoutonImprimer titre={`Recherche : ${qRes}`} />}
         </form>
+        {encours && <div className="mt-4 space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="squelette h-20 rounded-xl" />)}</div>}
         {res && (
-          <ol className="mt-4 space-y-3">
+          <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_320px]">
+          <ol className="space-y-3">
             {res.length === 0 && <p className="text-ink-3">{t("aucun_resultat")}</p>}
             {res.map((r, i) => (
               <li key={i} className={`rounded-md border border-line bg-panel p-3 ${r.simule ? "simule-hachures" : ""}`}>
@@ -59,11 +125,16 @@ export function Textes() {
                   {r.simule && <Simule />}
                   <span className="text-[12px] text-ink-3">{RANGS[r.rang] ?? r.rang}</span>
                 </div>
-                {r.extraits.fr && <p className="loi mt-2 line-clamp-4 text-[14.5px]">{r.extraits.fr}</p>}
-                {r.extraits.ar && <p dir="rtl" lang="ar" className="loi-ar mt-1 line-clamp-3 text-[15px] text-ink-2">{r.extraits.ar}</p>}
+                <Pertinence score={r.score ?? 0} max={Math.max(...res.map((x) => x.score ?? 0), 0.0001)} />
+                {/* langue de la question (ou de l'interface) : l'extrait arabe passe en premier pour une recherche en arabe */}
+                {(ARABE.test(qRes) || langue === "ar" ? ["ar", "fr"] : ["fr", "ar"]).map((lg, k) => r.extraits[lg] && (lg === "ar"
+                  ? <p key={lg} dir="rtl" lang="ar" className={`loi-ar mt-2 text-[15px] ${k === 0 ? "line-clamp-5 text-ink" : "line-clamp-2 text-ink-3"}`}>{r.extraits.ar}</p>
+                  : <p key={lg} className={`loi mt-2 text-[14.5px] ${k === 0 ? "line-clamp-5 text-ink" : "line-clamp-2 text-ink-3"}`}>{r.extraits.fr}</p>))}
               </li>
             ))}
           </ol>
+          {res.length > 0 && <RapportRecherche res={res} q={qRes} date={date} arabe={ARABE.test(qRes)} />}
+          </div>
         )}
       </section>
 
@@ -168,5 +239,15 @@ function Calculateurs() {
         </form>
       </div>
     </section>
+  );
+}
+
+function Pertinence({ score, max }: { score: number; max: number }) {
+  const p = Math.round((score / max) * 100);
+  return (
+    <div className="mt-1.5 flex items-center gap-2" title="Pertinence relative au meilleur résultat">
+      <span className="h-1.5 w-24 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-afi-2" style={{ width: `${p}%` }} /></span>
+      <span className="text-[11.5px] text-ink-3 tnum">{p} %</span>
+    </div>
   );
 }

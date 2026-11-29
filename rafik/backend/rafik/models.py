@@ -215,7 +215,63 @@ class Echange(Base):
     signalement: Mapped[str | None] = mapped_column(Text)
 
 
+# --------------------------------------------------------------------------- comptes des employés
+class Utilisateur(Base):
+    """Compte d'un employé : demande d'accès, puis rôles attribués par l'administrateur (voir comptes.py)."""
+    __tablename__ = "utilisateur"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nom: Mapped[str] = mapped_column(String(80), unique=True)
+    mot_de_passe: Mapped[str] = mapped_column(Text)                       # PBKDF2-SHA256, jamais en clair
+    statut: Mapped[str] = mapped_column(String(20), default="en_attente")  # en_attente, approuve, refuse, desactive
+    roles: Mapped[list | None] = mapped_column(JSON)                       # sous-ensemble de droits.ROLES
+    service: Mapped[str | None] = mapped_column(String(120))
+    motif: Mapped[str | None] = mapped_column(Text)
+    note_admin: Mapped[str | None] = mapped_column(Text)
+    cree_le: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
+    decide_par: Mapped[str | None] = mapped_column(String(60))
+    decide_le: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    derniere_connexion: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+# --------------------------------------------------------------------------- jeux de données (espace Admin)
+class JeuDonnees(Base):
+    """Une version d'un jeu de données de l'AFI (tableau de suivi, plan prévisionnel).
+
+    Chaque import, remplacement, modification de ligne ou restauration crée une nouvelle version : l'historique est
+    linéaire et chaque version garde ses lignes. Une seule version active par code ; toute la plateforme (marchés,
+    échéances, tableaux de bord, outils de Rafik) est reconstruite à partir d'elle.
+    """
+    __tablename__ = "jeu_donnees"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(20))                         # suivi, plan
+    version: Mapped[int] = mapped_column(Integer)
+    origine: Mapped[str] = mapped_column(String(20))                      # initial, import, edition, restauration
+    nom_fichier: Mapped[str | None] = mapped_column(Text)
+    format: Mapped[str | None] = mapped_column(String(10))                # xlsx, csv
+    empreinte: Mapped[str | None] = mapped_column(String(64))             # sha256 du fichier d'origine
+    chemin: Mapped[str | None] = mapped_column(Text)                      # copie du fichier (dossier privé)
+    actif: Mapped[bool] = mapped_column(Boolean, default=False)
+    cree_le: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
+    cree_par: Mapped[str] = mapped_column(String(60))
+    commentaire: Mapped[str | None] = mapped_column(Text)
+    lignes: Mapped[int] = mapped_column(Integer, default=0)
+    structure: Mapped[dict | None] = mapped_column(JSON)                  # en-têtes (groupes, colonnes) par feuille
+    resume: Mapped[dict | None] = mapped_column(JSON)                     # comptes, avertissements, écarts
+
+
+class LigneSource(Base):
+    """Une ligne du tableau d'origine, cellule par cellule (clé = lettre de colonne Excel)."""
+    __tablename__ = "ligne_source"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    jeu_id: Mapped[int] = mapped_column(ForeignKey("jeu_donnees.id", ondelete="CASCADE"))
+    feuille: Mapped[str] = mapped_column(String(20))                      # suivi ; plan : ao (طلبات العروض), cs (الإستشارات)
+    ligne: Mapped[int] = mapped_column(Integer)                           # numéro de ligne dans la feuille d'origine
+    valeurs: Mapped[dict] = mapped_column(JSON)
+
+
 INDEX_SQL = [
+    "CREATE INDEX IF NOT EXISTS ligne_source_jeu ON ligne_source (jeu_id, feuille, ligne)",
+    "CREATE INDEX IF NOT EXISTS jeu_donnees_code ON jeu_donnees (code, actif)",
     # plein texte : arabe et français racinisés + « simple » pour les numéros et sigles
     """CREATE INDEX IF NOT EXISTS passage_fts ON passage USING gin (
         (CASE WHEN langue = 'ar' THEN to_tsvector('arabic', contenu_norm) ELSE to_tsvector('french', contenu_norm) END

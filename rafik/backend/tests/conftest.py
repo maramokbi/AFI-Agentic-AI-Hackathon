@@ -5,6 +5,10 @@ import pytest
 
 # date de référence fixe : les échéances et alertes sont reproductibles
 os.environ.setdefault("RAFIK_DATE_REFERENCE", "2026-11-28")
+# les tests métier envoient le rôle directement (X-Rafik-Role) ; la connexion des comptes est testée dans test_acces.py
+os.environ["RAFIK_AUTH_ACTIVE"] = "false"
+# mot de passe Admin propre aux tests (indépendant de rafik/.env)
+os.environ["RAFIK_ADMIN_MOT_DE_PASSE"] = "mdp-admin-des-tests"
 
 AUJ = dt.date(2026, 11, 28)
 

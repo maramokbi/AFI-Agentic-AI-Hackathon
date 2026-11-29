@@ -28,6 +28,16 @@ class Reglages(BaseSettings):
     excel_marches: Path = Path(
         "/mnt/c/Users/karim/Documents/Karim/Projects/Hackathon_AFI/Input/Hackathon Agentic/use cas 2/- version 1.1.xlsx"
     )
+    # Plan prévisionnel annuel des marchés (المخطط التقديري), même règle : lu sur place
+    excel_plan: Path | None = None
+    # Versions des jeux de données importées par l'Admin (fichiers d'origine) : dossier privé, jamais dans Git
+    dossier_sources: Path = RACINE / "data" / "prive" / "sources"
+    # Espace Admin des données (/admin) : vide = espace désactivé
+    admin_mot_de_passe: str = ""
+    admin_duree_session_h: int = 8
+    # Connexion des employés obligatoire (comptes validés par l'administrateur) ; false = ancien sélecteur de rôle
+    # (réservé aux tests automatiques et aux démonstrations hors réseau)
+    auth_active: bool = True
     dossier_cache: Path = RACINE / "data" / "cache"
     dossier_corpus: Path = RACINE / "data" / "corpus"
 

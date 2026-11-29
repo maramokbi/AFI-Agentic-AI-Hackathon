@@ -1,16 +1,16 @@
 import { Check, CircleAlert, FileText, Flag, Loader2, RotateCcw, Send, ShieldCheck, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { api, refUrl, type Source } from "../api";
+import { api, entetesSession, lienApi, refUrl, type Source } from "../api";
 import { useApp } from "../contexte";
 import { Bouton, Simule, Tampon } from "../ui";
 
-interface Etape { outil: string; libelle: string }
+interface Etape { outil: string; libelle: string; t?: number }
 interface Proposition { reference: string; type: string; libelle: string; date: string; detail?: string; simule: boolean }
 interface Msg {
   role: "user" | "assistant"; texte: string; etapes?: Etape[]; sources?: Source[]; controles?: any;
   propositions?: Proposition[]; documents?: { reference: string; type: string; url: string }[];
-  echange_id?: number; en_cours?: boolean; confirmees?: Record<number, "ok" | string>;
+  echange_id?: number; en_cours?: boolean; confirmees?: Record<number, "ok" | string>; suites?: string[]; debut?: number; fin?: number;
 }
 
 const ETAPES_AR: Record<string, string> = {
@@ -21,18 +21,34 @@ const ETAPES_AR: Record<string, string> = {
   controle: "التثبت من الأرقام والمراجع",
 };
 
-const EXEMPLES: Record<string, string[]> = {
-  general: [
-    "Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ?",
-    "Quelles échéances sont dépassées ou proches cette semaine ?",
-    "شنوة الآجال بعد القبول النهائي متاع الصفقة ؟",
-    "ما هي اللجنة المختصة بفتح العروض في الإجراءات المبسطة ؟",
-  ],
-  marche: [
-    "Fais le point sur ce marché : étapes, échéances et points à vérifier.",
-    "Quelle commission est compétente pour la prochaine étape ?",
-    "Prépare le projet de PV d'ouverture des offres.",
-  ],
+// Questions d'exemple dans la langue de l'interface (Rafik répond toujours dans la langue de la question).
+const EXEMPLES: Record<"fr" | "ar", Record<string, string[]>> = {
+  fr: {
+    general: [
+      "Des travaux estimés à 480 000 DT TTC peuvent-ils passer en procédure simplifiée ?",
+      "Quelles échéances sont dépassées ou proches cette semaine ?",
+      "Quel est le délai de présentation du règlement définitif après la réception définitive ?",
+      "Explique la règle du délai d'avis de la commission de contrôle.",
+    ],
+    marche: [
+      "Fais le point sur ce marché : étapes, échéances et points à vérifier.",
+      "Quelle commission est compétente pour la prochaine étape ?",
+      "Prépare le projet de PV d'ouverture des offres.",
+    ],
+  },
+  ar: {
+    general: [
+      "أشغال بقيمة 480 ألف دينار، هل يمكن إبرامها وفق الإجراءات المبسطة ؟",
+      "ما هي الآجال المنقضية أو القريبة هذا الأسبوع ؟",
+      "ما هي آجال عرض الختم النهائي على لجنة مراقبة الصفقات بعد القبول النهائي ؟",
+      "ما هي اللجنة المختصة بفتح العروض في الإجراءات المبسطة ؟",
+    ],
+    marche: [
+      "ما هي وضعية هذه الصفقة : المراحل والآجال ونقاط التثبت ؟",
+      "ما هي اللجنة المختصة بالمرحلة القادمة ؟",
+      "حضر مشروع محضر فتح العروض.",
+    ],
+  },
 };
 
 /** Rendu d'une réponse : paragraphes, listes, gras, citations « [Art. N — …] » en tampons cliquables. */
@@ -126,10 +142,11 @@ export function Rafik() {
     setSaisie("");
     setOccupe(true);
     const historique = msgs.filter((m) => !m.en_cours).slice(-8).map((m) => ({ role: m.role, content: m.texte }));
-    setMsgs((ms) => [...ms, { role: "user", texte: q }, { role: "assistant", texte: "", etapes: [], en_cours: true }]);
+    const t0 = Date.now();
+    setMsgs((ms) => [...ms, { role: "user", texte: q }, { role: "assistant", texte: "", etapes: [], en_cours: true, debut: t0 }]);
     try {
       const rep = await fetch("/api/chat", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Rafik-Role": role },
+        method: "POST", headers: { "Content-Type": "application/json", ...entetesSession(), "X-Rafik-Role": role },
         body: JSON.stringify({ message: q, historique, contexte: { marche: marcheCourant }, session_id: session }),
       });
       if (!rep.ok || !rep.body) throw new Error(`Erreur ${rep.status}`);
@@ -146,16 +163,16 @@ export function Rafik() {
           const ligne = brut.replace(/^data: /, "");
           if (!ligne.trim()) continue;
           const e = JSON.parse(ligne);
-          if (e.type === "etape") maj((m) => ({ ...m, etapes: [...(m.etapes ?? []), { outil: e.outil, libelle: e.libelle }] }));
+          if (e.type === "etape") maj((m) => ({ ...m, etapes: [...(m.etapes ?? []), { outil: e.outil, libelle: e.libelle, t: Date.now() }] }));
           else if (e.type === "delta") maj((m) => ({ ...m, texte: m.texte + e.texte }));
           else if (e.type === "reponse") maj((m) => ({ ...m, texte: e.texte, sources: e.sources, controles: e.controles,
-            propositions: e.propositions, documents: e.documents, echange_id: e.echange_id, en_cours: false }));
+            propositions: e.propositions, documents: e.documents, echange_id: e.echange_id, suites: e.suites ?? [], en_cours: false }));
         }
       }
     } catch {
       maj((m) => ({ ...m, en_cours: false, texte: t("erreur_reseau"), controles: { mode: "degrade" } }));
     } finally {
-      maj((m) => ({ ...m, en_cours: false }));
+      maj((m) => ({ ...m, en_cours: false, fin: m.fin ?? Date.now() }));
       setOccupe(false);
       champ.current?.focus();
     }
@@ -172,7 +189,7 @@ export function Rafik() {
     }
   }
 
-  const exemples = marcheCourant ? EXEMPLES.marche : EXEMPLES.general;
+  const exemples = EXEMPLES[langue === "ar" ? "ar" : "fr"][marcheCourant ? "marche" : "general"];
 
   return (
     <aside className="flex h-full flex-col bg-panel" aria-label="Rafik">
@@ -197,9 +214,9 @@ export function Rafik() {
       <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4" aria-live="polite">
         {msgs.length === 0 && (
           <div className="space-y-3">
-            <p className="text-[14px] text-ink-2">
-              Posez une question sur une règle, un délai, une commission ou un marché. Chaque réponse cite l'article ou la
-              donnée d'où elle vient ; les calculs sont faits par le moteur, pas par l'IA.
+            <p className="text-[14px] text-ink-2" dir="auto">
+              {langue === "ar" ? "اسأل عن قاعدة أو أجل أو لجنة أو صفقة. كل جواب يذكر مصدره، والحسابات يجريها المحرك لا الذكاء الاصطناعي. يجيب رفيق بلغة سؤالك."
+                : "Posez une question sur une règle, un délai, une commission ou un marché. Chaque réponse cite sa source ; les calculs sont faits par le moteur, pas par l'IA. Rafik répond dans la langue de votre question."}
             </p>
             <div className="flex flex-col gap-2">
               {exemples.map((x) => (
@@ -218,17 +235,7 @@ export function Rafik() {
           </div>
         ) : (
           <div key={i} className="space-y-2">
-            {!!m.etapes?.length && (
-              <ol className="space-y-0.5 text-[12.5px] text-ink-3">
-                {m.etapes.map((e, k) => (
-                  <li key={k} className="flex items-center gap-1.5">
-                    {m.en_cours && k === m.etapes!.length - 1 && !m.texte
-                      ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} className="text-olive" />}
-                    {langue === "ar" ? ETAPES_AR[e.outil] ?? e.libelle : e.libelle}
-                  </li>
-                ))}
-              </ol>
-            )}
+            {!!m.etapes?.length && <Progression m={m} />}
             {m.en_cours && !m.texte && !m.etapes?.length && (
               <p className="text-ink-3">Rafik lit la question<span className="point-attente">.</span>
                 <span className="point-attente [animation-delay:.2s]">.</span><span className="point-attente [animation-delay:.4s]">.</span></p>
@@ -258,7 +265,7 @@ export function Rafik() {
                   </div>
                 ))}
                 {!!m.documents?.length && m.documents.map((d, k) => (
-                  <a key={k} href={d.url} target="_blank" rel="noreferrer"
+                  <a key={k} href={lienApi(d.url)} target="_blank" rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-md border border-line-2 px-3 py-1.5 text-[13.5px] hover:border-ink">
                     <FileText size={15} /> Ouvrir le projet de PV ({d.reference}) — projet à valider
                   </a>
@@ -270,6 +277,17 @@ export function Rafik() {
                       {m.sources.map((s, k) => <li key={k}>{s.reference}{s.simule ? " (SIMULÉ)" : ""}</li>)}
                     </ul>
                   </details>
+                )}
+                {!!m.suites?.length && i === msgs.length - 1 && (
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-[12px] font-medium text-ink-3">{langue === "ar" ? "أسئلة للمتابعة" : "Pour aller plus loin"}</p>
+                    {m.suites.map((q) => (
+                      <button key={q} type="button" onClick={() => envoyer(q)} disabled={occupe} dir="auto"
+                        className="block w-full rounded-lg border border-line bg-panel px-3 py-2 text-start text-[13.5px] text-ink-2 hover:border-afi-2 hover:bg-steel-soft/50 hover:text-ink disabled:opacity-50">
+                        {q}
+                      </button>
+                    ))}
+                  </div>
                 )}
                 {m.echange_id && <Signaler id={m.echange_id} />}
               </div>
@@ -316,5 +334,47 @@ function Signaler({ id }: { id: number }) {
         className="flex-1 rounded border border-line-2 px-2 py-1 text-[13px]" />
       <Bouton type="submit" ton="contour">Envoyer</Bouton>
     </form>
+  );
+}
+
+/** Étapes de Rafik : chaque étape avec sa durée, chronomètre pendant le traitement, temps total à la fin. */
+function Progression({ m }: { m: Msg }) {
+  const { langue } = useApp();
+  const [, setTic] = useState(0);
+  useEffect(() => {
+    if (!m.en_cours) return;
+    const t = window.setInterval(() => setTic((x) => x + 1), 200);
+    return () => clearInterval(t);
+  }, [m.en_cours]);
+  const etapes = m.etapes ?? [];
+  const sec = (ms: number) => `${(ms / 1000).toLocaleString(langue === "ar" ? "ar-TN" : "fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
+  const fin = m.en_cours ? Date.now() : m.fin ?? Date.now();
+  const total = m.debut ? fin - m.debut : null;
+  return (
+    <div className="rounded-lg border border-line bg-paper/60 px-3 py-2">
+      <ol className="space-y-1 text-[12.5px] text-ink-2">
+        {etapes.map((e, k) => {
+          const courante = m.en_cours && k === etapes.length - 1 && !m.texte;
+          const debut = e.t ?? m.debut ?? fin;
+          const suivant = etapes[k + 1]?.t ?? (courante ? Date.now() : (m.texte ? debut : fin));
+          return (
+            <li key={k} className="flex items-center gap-1.5">
+              {courante ? <Loader2 size={13} className="animate-spin text-afi-2" /> : <Check size={13} className="text-olive" />}
+              <span className={`flex-1 ${courante ? "font-medium text-ink" : ""}`}>{langue === "ar" ? ETAPES_AR[e.outil] ?? e.libelle : e.libelle}</span>
+              {e.t && <span className="text-[11.5px] text-ink-3 tnum">{sec(Math.max(0, suivant - debut))}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {total != null && (
+        <div className="mt-1.5 flex items-center gap-2 border-t border-line pt-1.5 text-[11.5px] text-ink-3">
+          <span className="h-1 flex-1 overflow-hidden rounded-full bg-line">
+            <span className={`block h-full rounded-full ${m.en_cours ? "animate-pulse bg-afi-2" : "bg-olive"}`}
+              style={{ width: m.en_cours ? `${Math.min(92, 15 + etapes.length * 20)}%` : "100%" }} />
+          </span>
+          <span className="tnum">{m.en_cours ? (langue === "ar" ? "جار…" : "En cours…") : (langue === "ar" ? "المدة" : "Total")} {sec(total)}</span>
+        </div>
+      )}
+    </div>
   );
 }

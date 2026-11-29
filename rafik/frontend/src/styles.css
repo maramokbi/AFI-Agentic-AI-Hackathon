@@ -1,7 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/400.css";
 @import "@fontsource/ibm-plex-sans-arabic/500.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
@@ -9,43 +6,74 @@
 @import "@fontsource/noto-naskh-arabic/600.css";
 @import "@fontsource-variable/source-serif-4";
 
-/* Jetons : papier administratif froid, encre marine, couleurs tirées des arcs du logo AFI.
+/* Jetons : charte graphique de l'AFI (2023). Bleus du symbole (#17598B, #0A6FA9, #2C89AA, #04B4E3), vert #008D36,
+   orange #E94E1B / #CE651B, jaune #FFED00 ; couleurs d'accompagnement gris-bleu (#E6E8F0, #D4DFE4) pour les fonds.
+   Typographie : Arial (charte) ; l'arabe en IBM Plex Sans Arabic (Monotype Koufi, police de la charte, n'est pas libre).
+   Les couleurs « texte » (olive, saffron) sont les teintes de la charte assombries pour rester lisibles (contraste AA).
    Une catégorie de règle = une couleur, partout (badges, échéances, citations). */
 @theme {
-  --color-paper: #f4f6f5;
+  --color-paper: #f2f5f8;
   --color-panel: #ffffff;
-  --color-ink: #18233a;
-  --color-ink-2: #46536b;
-  --color-ink-3: #75809a;
-  --color-line: #dbe2df;
-  --color-line-2: #c6d0cc;
+  --color-ink: #0f2a44;
+  --color-ink-2: #43566b;
+  --color-ink-3: #6b7c8f;
+  --color-line: #dae2e9;
+  --color-line-2: #c2cfda;
 
-  --color-olive: #3f6b4e;
-  --color-olive-soft: #e5eee7;
+  --color-afi: #17598b;
+  --color-afi-2: #0a6fa9;
+  --color-ciel: #04b4e3;
+  --color-ciel-soft: #e0f4fb;
+  --color-orange: #ce651b;
+  --color-jaune: #ffed00;
+  --color-vert: #008d36;
+
+  --color-olive: #00793a;
+  --color-olive-soft: #e1f1e7;
   --color-stamp: #b8322a;
   --color-stamp-soft: #f8e6e4;
-  --color-saffron: #a8720c;
-  --color-saffron-soft: #fbf0d8;
-  --color-steel: #2e5e8c;
-  --color-steel-soft: #e3ecf5;
+  --color-saffron: #ad560f;
+  --color-saffron-soft: #fbeadb;
+  --color-steel: #0a6fa9;
+  --color-steel-soft: #e2eef7;
   --color-umber: #84582c;
   --color-umber-soft: #f2e8dc;
   --color-violet: #6b4fa0;
   --color-violet-soft: #eee8f7;
 
-  --font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: Arial, "Helvetica Neue", Helvetica, "IBM Plex Sans Arabic", sans-serif;
   --font-loi: "Source Serif 4 Variable", "Noto Naskh Arabic", Georgia, serif;
   --font-naskh: "Noto Naskh Arabic", "IBM Plex Sans Arabic", serif;
 }
 
 html { background: var(--color-paper); color: var(--color-ink); }
 body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-html[dir="rtl"] body { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif; font-size: 15.5px; }
+html[dir="rtl"] body { font-family: "IBM Plex Sans Arabic", Arial, sans-serif; font-size: 15.5px; }
 
 /* Classes maison dans la couche « components » : les utilitaires Tailwind (bg-*, text-*…) peuvent les surcharger. */
 @layer components {
   .tnum { font-variant-numeric: tabular-nums; }
-  .ar { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+  .ar { font-family: "IBM Plex Sans Arabic", Arial, sans-serif; }
+
+  /* Bandeau aux couleurs du symbole de l'AFI (demi-cercles) : repère d'identité, sans reproduire le logo */
+  .bandeau-afi { background: linear-gradient(90deg, var(--color-jaune) 0 16%, var(--color-orange) 16% 33%,
+    var(--color-vert) 33% 50%, var(--color-ciel) 50% 67%, var(--color-afi-2) 67% 84%, var(--color-afi) 84%); }
+
+  /* Squelette de chargement */
+  .squelette { background: linear-gradient(90deg, var(--color-line) 0%, #eef2f6 50%, var(--color-line) 100%);
+    background-size: 200% 100%; animation: squelette 1.3s ease-in-out infinite; }
+
+  /* Cartes indicateurs et panneaux du tableau de bord */
+  .carte { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 12px; }
+  .carte-lien { transition: border-color .15s, box-shadow .15s; }
+  .carte-lien:hover { border-color: var(--color-line-2); box-shadow: 0 1px 0 var(--color-line), 0 4px 14px -8px rgb(15 42 68 / .25); }
+
+  /* Tableau large : en-têtes collants, première colonne figée */
+  .tableau-afi th { position: sticky; top: 0; z-index: 2; }
+  .tableau-afi thead tr.groupes th { top: 0; }
+  .tableau-afi thead tr.titres th { top: 30px; }
+  .tableau-afi .fige { position: sticky; inset-inline-start: 0; z-index: 1; }
+  .tableau-afi th.fige { z-index: 3; }
   .loi { font-family: var(--font-loi); line-height: 1.65; }
   .loi-ar { font-family: var(--font-naskh); line-height: 1.95; font-size: 1.04em; }
 
@@ -71,6 +99,19 @@ html[dir="rtl"] :is(p, li, h1, h2, h3, dd, dt, td, th, summary, label) { unicode
 
 :focus-visible { outline: 2px solid var(--color-steel); outline-offset: 2px; border-radius: 3px; }
 
+/* Impression : seul le contenu de la page (menus, panneau Rafik, boutons et filtres masqués) */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; }
+  nav, header, .no-print, [data-visite="panneau-rafik"], [role="tooltip"] { display: none !important; }
+  .h-dvh { height: auto !important; }
+  main, .overflow-y-auto, .overflow-auto, .overflow-x-auto { overflow: visible !important; max-height: none !important; }
+  .carte { box-shadow: none !important; break-inside: avoid; }
+  .tableau-afi th { position: static !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
@@ -78,6 +119,10 @@ html[dir="rtl"] :is(p, li, h1, h2, h3, dd, dt, td, th, summary, label) { unicode
 /* Apparition unique du tampon d'une réponse vérifiée */
 @keyframes tamponner { 0% { transform: scale(1.35) rotate(-6deg); opacity: 0 } 60% { transform: scale(.96) rotate(-2deg); opacity: 1 } 100% { transform: rotate(-2deg) } }
 .tamponner { animation: tamponner .42s cubic-bezier(.2,.8,.3,1) both; }
+
+@keyframes squelette { 0% { background-position: 100% 0 } 100% { background-position: -100% 0 } }
+@keyframes apparaitre { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+.apparaitre { animation: apparaitre .22s ease-out both; }
 
 @keyframes points { 0%, 80%, 100% { opacity: .25 } 40% { opacity: 1 } }
 .point-attente { animation: points 1.2s infinite; }
