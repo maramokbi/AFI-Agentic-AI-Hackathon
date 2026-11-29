@@ -79,6 +79,42 @@ async def dictee_whisper(requete: Request) -> JSONResponse:
         return JSONResponse({"ok": False, "erreur": "service de dictée indisponible"}, status_code=503)
 
 
+# Lecture vocale : voix neuronales Microsoft (edge-tts), dont l'arabe TUNISIEN, que les navigateurs n'ont pas.
+# Seul le texte de la réponse (information publique de l'AFI) est envoyé ; la page retombe sur la voix du
+# navigateur si ce service ne répond pas. Cache sur disque : une réponse déjà lue n'est pas régénérée.
+VOIX_TTS = {"ar": "ar-TN-ReemNeural", "tn": "ar-TN-ReemNeural", "dz": "ar-TN-ReemNeural", "ly": "ar-TN-ReemNeural",
+            "fr": "fr-FR-DeniseNeural", "en": "en-US-JennyNeural", "de": "de-DE-KatjaNeural", "tr": "tr-TR-EmelNeural"}
+
+
+@app.post("/tts")
+async def lecture_vocale(requete: Request) -> Response:
+    import hashlib
+    corps = await requete.json()
+    texte = str(corps.get("texte") or "").strip()[:2500]
+    langue = str(corps.get("langue") or "fr")
+    if not texte:
+        return JSONResponse({"ok": False, "erreur": "texte vide"}, status_code=400)
+    if any("؀" <= c <= "ۿ" for c in texte):
+        langue = "ar" if langue not in ("tn", "dz", "ly") else langue
+    voix = VOIX_TTS.get(langue, VOIX_TTS["fr"])
+    fichier = CACHE / "tts" / (hashlib.sha1(f"{voix}|{texte}".encode()).hexdigest() + ".mp3")
+    if not fichier.is_file():
+        try:
+            import edge_tts
+            audio = bytearray()
+            async for morceau in edge_tts.Communicate(texte, voix).stream():
+                if morceau["type"] == "audio":
+                    audio.extend(morceau["data"])
+            if not audio:
+                raise RuntimeError("audio vide")
+            fichier.parent.mkdir(parents=True, exist_ok=True)
+            fichier.write_bytes(bytes(audio))
+        except Exception as e:
+            logging.getLogger("dalila").warning("lecture vocale indisponible : %s", e)
+            return JSONResponse({"ok": False, "erreur": "lecture vocale indisponible"}, status_code=503)
+    return Response(fichier.read_bytes(), media_type="audio/mpeg", headers={"Cache-Control": "max-age=86400"})
+
+
 @app.post("/chatbot/avis")
 async def avis_du_site(requete: Request) -> JSONResponse:
     """Pouce levé ou baissé sous une réponse. Un avis négatif part dans les

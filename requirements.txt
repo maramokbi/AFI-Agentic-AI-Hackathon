@@ -14,3 +14,4 @@ pgvector>=0.3
 # Recherche dans les documents (rechercher_documents, bge-m3). Sans lui, l'agent la désactive :
 # /health le signale (donnees.recherche_documents = false).
 sentence-transformers>=3.0
+edge-tts>=7.3.1   # lecture vocale (voix neuronales, arabe tunisien)

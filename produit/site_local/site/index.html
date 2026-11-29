@@ -474,9 +474,11 @@ window.AfiEcoute = (function () {
         btn.innerHTML = `<i data-lucide="${lecture ? 'square' : 'volume-2'}"></i>`;
         if (window.lucide) lucide.createIcons();
     }
+    let audioCourant = null;
     function arreter() {
         lectureId++;
         window.speechSynthesis?.cancel();
+        if (audioCourant) { audioCourant.pause(); audioCourant = null; }
         if (enCours) etat(enCours, false);
         enCours = null;
     }
@@ -513,8 +515,19 @@ window.AfiEcoute = (function () {
         return out;
     }
     let lectureId = 0;
+    /* Voix du serveur (voix neuronales, dont l'arabe tunisien) : la meilleure ; repli sur la voix du navigateur */
+    async function lireServeur(propre, code, id, btn) {
+        const r = await fetch(CARTE_BASE + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                     body: JSON.stringify({ texte: propre, langue: code }) });
+        if (!r.ok) throw new Error('tts ' + r.status);
+        const blob = await r.blob();
+        if (id !== lectureId) return;                           // lecture arrêtée pendant le chargement
+        const a = new Audio(URL.createObjectURL(blob));
+        audioCourant = a;
+        a.onended = () => { if (id === lectureId && enCours === btn) arreter(); };
+        await a.play();
+    }
     function lire(texte, langue, btn) {
-        if (!window.speechSynthesis) return;
         arreter();
         const propre = texteALire(window.AfiDecoupage?.sansSources ? window.AfiDecoupage.sansSources(texte) : texte);
         if (!propre) return;
@@ -522,6 +535,10 @@ window.AfiEcoute = (function () {
         const id = ++lectureId;
         enCours = btn || null;
         if (btn) etat(btn, true);
+        lireServeur(propre, code, id, btn).catch(() => { if (id === lectureId) lireNavigateur(propre, code, id, btn); });
+    }
+    function lireNavigateur(propre, code, id, btn) {
+        if (!window.speechSynthesis) { if (enCours === btn) arreter(); return; }
         voixDisponibles().then(voix => {
             if (id !== lectureId) return;                       // une autre lecture a commencé entre-temps
             const v = choisirVoix(voix, code);
@@ -544,7 +561,7 @@ window.AfiEcoute = (function () {
         btn.className = 'ca-btn ca-ecouter';
         btn.dataset.langue = langue || 'fr';
         etat(btn, false);
-        if (!window.speechSynthesis) btn.hidden = true;           // navigateur sans voix
+        // voix du serveur disponible : le bouton reste visible même sans voix dans le navigateur
         btn.addEventListener('click', () => (enCours === btn ? arreter() : lire(texte, langue, btn)));
         return btn;
     }
