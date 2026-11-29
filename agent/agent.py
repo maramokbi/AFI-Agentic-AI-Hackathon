@@ -1127,6 +1127,7 @@ def _composer(texte: str, appels: list[tuple[str, dict]]) -> dict:
         "source": "sql" if appels else "llm",
         "action": None,
         "outils": [nom for nom, _ in appels],
+        "donnees": resultats,   # résultats complets des outils : références de la reformulation finale
     }
 
 

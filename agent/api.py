@@ -328,6 +328,15 @@ def _chatbot(demande: Demande) -> Reponse:
     lang, ecriture = langue_de_la_reponse(compris, historique, lang_bouton, demande.lang)
     with chrono.mesurer("rediger"):
         message = rediger(resultat["message"], lang, ecriture)
+    # Reformulation naturelle par le modèle (question + réponse et références en contexte), contrôlée :
+    # liens, nombres et langue vérifiés, sinon la réponse du code reste (langue/reformuler.py).
+    with chrono.mesurer("reformuler"):
+        from langue.reformuler import reformuler
+        message = reformuler(demande.message, message, lang, resultat.get("source"), resultat.get("donnees"),
+                             resultat.get("outils"))
+    # Questions de suite cliquables (2 ou 3 boutons [[CHOIX:…]]), écrites par le code (langue/suites.py)
+    from langue.suites import ajouter_suites
+    message = ajouter_suites(demande.message, message, lang, resultat.get("outils"), resultat.get("source"))
     ecart = agent.garde.langue_incorrecte(message, lang)
     if ecart:   # suivi : la réponse n'est pas dans la langue de la question (voir mesures/)
         journal.warning("langue de la réponse : %s (« %s », langue %s)", ecart, demande.message[:60], lang)

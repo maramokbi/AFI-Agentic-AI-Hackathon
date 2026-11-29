@@ -479,7 +479,8 @@ def rediger(message_fr: str, lang: str, ecriture: str = "latin") -> str:
 
     # Question en arabizi tunisien, sans modèle de dialecte : phrases types en arabizi
     # (colonne tn_arabizi de phrases_tn.csv), sans appel au modèle (besoin BF3).
-    if lang == "tn" and ecriture == "arabizi" and not modele_dialecte():
+    # Démo : désactivé, le tunisien est rédigé en lettres arabes (comme la version de 17 h, mieux lue).
+    if False and lang == "tn" and ecriture == "arabizi" and not modele_dialecte():
         en_arabizi = tunisien_arabizi(message_fr)
         if en_arabizi is not None:
             return en_arabizi

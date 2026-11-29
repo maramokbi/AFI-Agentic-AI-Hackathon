@@ -95,6 +95,35 @@ window.afiNombre = function (n, maxDecimales) {
     return Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: maxDecimales == null ? 3 : maxDecimales })
         .replace(/[\u202F\u00A0\s]/g, '\u00A0');
 };</script>
+<style>
+/* Encadr\u00E9 \u00AB Sources \u00BB sous chaque r\u00E9ponse de Dalila */
+.chat-sources { align-self: flex-start; margin: 2px 0 8px 42px; max-width: 86%; padding: 8px 10px 9px;
+  background: #f6f9fc; border: 1px solid #dde6f0; border-inline-start: 3px solid var(--blue, #1b5e9e);
+  border-radius: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  animation: cs-apparait .25s ease-out; }
+[dir="rtl"] .chat-sources, .chat-sources:dir(rtl) { margin: 2px 42px 8px 0; }
+.chat-sources .cs-titre { width: 100%; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: #5b6b7d;
+  text-transform: uppercase; margin-bottom: 1px; }
+.chat-sources .cs-lien { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  background: #fff; border: 1px solid #d3deea; color: #1d3557; font-size: 12.5px; text-decoration: none;
+  line-height: 1.2; transition: background .15s, border-color .15s, transform .15s; max-width: 100%; }
+.chat-sources .cs-lien:hover { background: #eaf2fb; border-color: var(--blue, #1b5e9e); transform: translateY(-1px); }
+.chat-sources .cs-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+.chat-sources .cs-page { font-size: 11px; font-weight: 600; color: var(--blue, #1b5e9e); background: #eaf2fb;
+  border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+@keyframes cs-apparait { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Questions pr\u00EAtes \u00E0 essayer (accueil du chat) */
+.cgp-essayer { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 640px; }
+.cgp-essayer .ce-titre { font-size: 12px; font-weight: 600; color: #5b6b7d; text-transform: uppercase; letter-spacing: .04em; }
+.cgp-essayer .ce-groupe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.cgp-essayer .ce-langue { font-size: 11px; font-weight: 700; color: #fff; background: var(--blue, #1b5e9e);
+  border-radius: 6px; padding: 2px 6px; min-width: 22px; text-align: center; }
+.cgp-essayer .ce-q { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; border: 1px solid #d3deea;
+  background: #fff; color: #1d3557; cursor: pointer; transition: background .15s, border-color .15s; }
+.cgp-essayer .ce-q:hover { background: #eaf2fb; border-color: var(--blue, #1b5e9e); }
+/* Dict\u00E9e en cours : le champ se remplit pendant la parole */
+#chatbotInput.dictee-en-cours { box-shadow: 0 0 0 2px #e02424 inset; background: #fff7f7; }
+</style>
 </head>
 <body>
 <div class="shell">
@@ -220,7 +249,7 @@ window.clicSurFond = function (e, el) { return e.target === el && window.__fondP
 })();
 
 window.AfiDecoupage = (function () {
-    const MAX = 200;
+    const MAX = 420;   // réponses reformulées en phrases : une bulle ne coupe plus une phrase au milieu
     const JETON = /\[\[(?:ZONE|LOT|PDF):[^\]]*\]\]/g;
     // Longueur affichée : lien = son libellé, sans les ** du gras
     const visible = s => s.replace(/\[\[(?:ZONE|LOT):\d+:([^\]]+)\]\]/g, '$1').replace(/\[\[PDF:.*?:([^\]:]+)\]\]/g, '$1').replace(/\*\*/g, '').length;
@@ -285,15 +314,57 @@ window.AfiDecoupage = (function () {
     }
     /* Affiche les morceaux l'un après l'autre (ajouter(texte, cls) : fonction d'affichage de la page, qui renvoie l'id
        du message), puis les choix cliquables (choisir(texte) : envoi du choix comme réponse du visiteur), puis fin() */
+    /* Encadré « Sources » : les liens [[PDF:url:libellé]] sont retirés du texte et regroupés sous la réponse
+       (document, page, lien). Le nom du document vient de l'adresse (« CC-Tina-2003_compressed.pdf » →
+       « Cahier des charges Tina 2003 ») ; une page web est nommée par son site. */
+    const langPage = () => (typeof lang !== 'undefined' ? lang : 'fr');
+    const PDF = /\[\[PDF:(https?:\/\/[^\]\s]+?):([^\]:]+)\]\]/g;
+    function nomSource(url) {
+        const u = url.split('#')[0];
+        if (!/\.pdf$/i.test(u)) return u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+        let n = decodeURIComponent(u.split('/').pop()).replace(/(_compressed)?\.pdf$/i, '');
+        n = n.replace(/^CC[-_ ]/i, '').replace(/[-_]+/g, ' ').trim();
+        return (langPage() === 'ar' ? 'كراس الشروط ' : langPage() === 'en' ? 'Specifications ' : 'Cahier des charges ') + n;
+    }
+    function sources(texte) {
+        const vus = new Map();
+        for (const m of String(texte || '').matchAll(PDF)) {
+            const url = m[1], page = (url.match(/#page=(\d+)/) || [])[1];
+            const cle = url;
+            if (!vus.has(cle)) vus.set(cle, { url, nom: nomSource(url), page, web: !/\.pdf/i.test(url) });
+        }
+        return [...vus.values()].slice(0, 6);
+    }
+    const sansSources = texte => String(texte || '').replace(PDF, '').replace(/^\s*(Sources?\s*:|المصادر\s*:|Source\s*:)\s*$/gim, '')
+        .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    function encadreSources(el, liste) {
+        if (!el || !liste.length) return;
+        const titre = langPage() === 'ar' ? 'المصادر' : langPage() === 'en' ? 'Sources' : 'Sources';
+        const pageLib = langPage() === 'ar' ? 'ص.' : 'p.';
+        const box = document.createElement('div');
+        box.className = 'chat-sources';
+        box.innerHTML = `<div class="cs-titre">📚 ${titre}</div>` + liste.map(s =>
+            `<a class="cs-lien" href="${s.url}" target="_blank" rel="noopener" title="${s.url}">
+               <span class="cs-ico">${s.web ? '🔗' : '📄'}</span><span class="cs-nom">${escapeHtml(s.nom)}</span>
+               ${s.page ? `<span class="cs-page">${pageLib} ${s.page}</span>` : ''}</a>`).join('');
+        el.after(box);
+        return box;
+    }
     function afficher(texte, ajouter, fin, choisir) {
         const options = choisir ? choix(texte) : [];
-        const liste = morceaux(sansChoix(texte));
+        const srcs = sources(texte);
+        const liste = morceaux(sansSources(sansChoix(texte)));
         liste.forEach((m, i) => setTimeout(() => {
             const id = ajouter(m, 'bot');
-            if (i === liste.length - 1) { boutons(document.getElementById(id), options, choisir); if (fin) fin(); }
+            if (i === liste.length - 1) {
+                const el = document.getElementById(id);
+                const box = encadreSources(el, srcs);
+                boutons(box || el, options, choisir);
+                if (fin) fin();
+            }
         }, i * 450));
     }
-    return { morceaux, afficher, sansChoix };
+    return { morceaux, afficher, sansChoix, sansSources };
 })();
 
 /* Avis du promoteur sous chaque réponse du chatbot (👍 utile / 👎 pas utile + commentaire) —
@@ -384,24 +455,68 @@ window.AfiEcoute = (function () {
         if (window.lucide) lucide.createIcons();
     }
     function arreter() {
+        lectureId++;
         window.speechSynthesis?.cancel();
         if (enCours) etat(enCours, false);
         enCours = null;
     }
+    // Voix chargées de façon asynchrone par Chrome / Edge : on attend « voiceschanged » (2 s au plus)
+    let voixPretes = null;
+    function voixDisponibles() {
+        const deja = window.speechSynthesis.getVoices();
+        if (deja.length) return Promise.resolve(deja);
+        if (!voixPretes) voixPretes = new Promise(ok => {
+            const fini = () => ok(window.speechSynthesis.getVoices());
+            window.speechSynthesis.addEventListener('voiceschanged', fini, { once: true });
+            setTimeout(fini, 2000);
+        });
+        return voixPretes;
+    }
+    function choisirVoix(voix, code) {
+        const cible = VOIX[code].toLowerCase();
+        return voix.find(v => v.lang.toLowerCase() === cible && /google|natural|online/i.test(v.name))
+            || voix.find(v => v.lang.toLowerCase() === cible)
+            || voix.find(v => v.lang.toLowerCase().startsWith(code))
+            || null;
+    }
+    // Chrome coupe une lecture longue (~15 s) : le texte est lu phrase par phrase (morceaux ≤ 180 caractères)
+    function decouper(texte) {
+        const out = [];
+        texte.split(/(?<=[.!?؟؛;:])\s+/).forEach(p => {
+            while (p.length > 180) {
+                const i = p.lastIndexOf(' ', 180);
+                out.push(p.slice(0, i > 60 ? i : 180));
+                p = p.slice(i > 60 ? i + 1 : 180);
+            }
+            if (p.trim()) out.push(p.trim());
+        });
+        return out;
+    }
+    let lectureId = 0;
     function lire(texte, langue, btn) {
         if (!window.speechSynthesis) return;
         arreter();
-        const propre = texteALire(texte);
+        const propre = texteALire(window.AfiDecoupage?.sansSources ? window.AfiDecoupage.sansSources(texte) : texte);
         if (!propre) return;
         const code = langueDe(propre, langue);
-        const phrase = new SpeechSynthesisUtterance(propre);
-        phrase.lang = VOIX[code];
-        const voix = window.speechSynthesis.getVoices().find(v => v.lang.startsWith(code));
-        if (voix) phrase.voice = voix;
-        phrase.onend = phrase.onerror = () => { if (enCours === btn) arreter(); };
+        const id = ++lectureId;
         enCours = btn || null;
         if (btn) etat(btn, true);
-        window.speechSynthesis.speak(phrase);
+        voixDisponibles().then(voix => {
+            if (id !== lectureId) return;                       // une autre lecture a commencé entre-temps
+            const v = choisirVoix(voix, code);
+            const morceaux = decouper(propre);
+            morceaux.forEach((m, i) => {
+                const phrase = new SpeechSynthesisUtterance(m);
+                phrase.lang = VOIX[code];
+                if (v) phrase.voice = v;
+                phrase.rate = code === 'ar' ? 0.95 : 1;
+                if (i === morceaux.length - 1) phrase.onend = () => { if (id === lectureId && enCours === btn) arreter(); };
+                phrase.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled' && id === lectureId) arreter(); };
+                window.speechSynthesis.speak(phrase);
+            });
+            window.speechSynthesis.resume();                     // Chrome : synthèse parfois restée en pause
+        });
     }
     function bouton(texte, langue) {
         const btn = document.createElement('button');
@@ -1577,6 +1692,29 @@ document.addEventListener('DOMContentLoaded', loadFavorisCount);
                     <button type="button" onclick="questionRapideChat('lotsDisponiblesQ', 'lots_disponibles')"><i data-lucide="layout-grid"></i><span data-i18n="lotsDisponiblesBtn">Lots disponibles</span></button>
                     <button type="button" onclick="questionRapideChat('procedureAcquisitionQ', 'procedure_acquisition')"><i data-lucide="file-text"></i><span data-i18n="procedureAcquisitionBtn">Procédure d'acquisition</span></button>
                     <button type="button" onclick="questionRapideChat('prixDesLotsQ', 'prix_lots')"><i data-lucide="tag"></i><span data-i18n="prixDesLotsBtn">Prix des lots</span></button>
+                </div>
+                <!-- Questions prêtes à essayer, dans les langues de Dalila (un clic les envoie) -->
+                <div class="cgp-essayer">
+                    <div class="ce-titre">Essayez · جرّب · Try</div>
+                    <div class="ce-groupe"><span class="ce-langue">FR</span>
+                        <button type="button" class="ce-q">Quelle est la hauteur maximale des constructions à Thyna ?</button>
+                        <button type="button" class="ce-q">Je veux un lot de 3000 m² à Sfax</button>
+                        <button type="button" class="ce-q">Comment se déroule une vente aux enchères de lots ?</button>
+                    </div>
+                    <div class="ce-groupe" dir="rtl"><span class="ce-langue">ع</span>
+                        <button type="button" class="ce-q">ما هي شروط شراء قطعة أرض صناعية ؟</button>
+                        <button type="button" class="ce-q">ما هو أقصى ارتفاع للبناءات في طينة ؟</button>
+                        <button type="button" class="ce-q">ما هو سعر المتر المربع في منطقة الكريب ؟</button>
+                    </div>
+                    <div class="ce-groupe"><span class="ce-langue">EN</span>
+                        <button type="button" class="ce-q">What documents are required to buy a plot?</button>
+                        <button type="button" class="ce-q">I want a plot of 5000 m2 in Sousse</button>
+                        <button type="button" class="ce-q">What is the maximum COS in El Krib?</button>
+                    </div>
+                    <div class="ce-groupe"><span class="ce-langue">TN</span>
+                        <button type="button" class="ce-q">n7eb 9at3a 3000 m2 f Sfax</button>
+                        <button type="button" class="ce-q">chnowa el wra9 elli lazmin bech nechri lot ?</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -7146,16 +7284,32 @@ function initSpeechToText() {
     if (!SpeechRecognition || !window.isSecureContext) { micBtn.style.display = 'none'; return; }
 
     chatbotRecognition = new SpeechRecognition();
-    chatbotRecognition.interimResults = false;
+    // Dictée : le texte reconnu s'écrit dans le champ au fil de la parole ; il n'est JAMAIS envoyé
+    // automatiquement : le visiteur le relit, le corrige, puis appuie sur Envoyer (ou Entrée).
+    chatbotRecognition.interimResults = true;
     chatbotRecognition.continuous = false;
     chatbotRecognition.maxAlternatives = 1;
+    let texteAvantDictee = '';
 
-    chatbotRecognition.onstart = () => micBtn.classList.add('recording');
-    chatbotRecognition.onend   = () => micBtn.classList.remove('recording');
+    chatbotRecognition.onstart = () => {
+        micBtn.classList.add('recording');
+        const inp = document.getElementById('chatbotInput');
+        texteAvantDictee = inp.value.trim();
+        inp.classList.add('dictee-en-cours');
+    };
+    chatbotRecognition.onend = () => {
+        micBtn.classList.remove('recording');
+        const inp = document.getElementById('chatbotInput');
+        inp.classList.remove('dictee-en-cours');
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);   // curseur en fin : prêt à corriger
+    };
     chatbotRecognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        document.getElementById('chatbotInput').value = transcript;
-        sendChatbot(transcript);
+        let texte = '';
+        for (let i = 0; i < event.results.length; i++) texte += event.results[i][0].transcript;
+        const inp = document.getElementById('chatbotInput');
+        inp.value = (texteAvantDictee ? texteAvantDictee + ' ' : '') + texte.trim();
+        inp.dir = /[؀-ۿ]/.test(inp.value) ? 'rtl' : 'auto';
     };
     chatbotRecognition.onerror = (event) => {
         micBtn.classList.remove('recording');
@@ -7227,6 +7381,11 @@ function sendChatbot(msg, intent) {
 }
 /* ── Page Dalila : barre latérale (nouvelle conversation, questions rapides, conversations) ── */
 let conversationsChat = null;   // conversations du promoteur connecté (ChatbotHistoriqueController::index)
+/* Questions prêtes à essayer (accueil) : un clic envoie la question telle quelle */
+document.addEventListener('click', e => {
+    const b = e.target.closest('.cgp-essayer .ce-q');
+    if (b) sendChatbot(b.textContent.trim());
+});
 function questionRapideChat(cle, intent) {
     basculerBarreChat(false);
     sendChatbot(t(cle), intent);

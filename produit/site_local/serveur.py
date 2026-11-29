@@ -93,7 +93,8 @@ def fichier_ou_lecture_du_site(chemin: str, requete: Request) -> Response:
 
     # Donnée publique absente de la copie : lecture seule sur le site officiel, puis cache.
     question = requete.url.query
-    cle = chemin + ("__" + "".join(c if c.isalnum() else "_" for c in question) if question else "")
+    # nom de fichier plat : « zone/1 » et « zone/1/indicateurs » ne doivent pas se gêner (fichier contre dossier)
+    cle = chemin.replace("/", "~") + ("__" +"".join(c if c.isalnum() else "_" for c in question) if question else "")
     en_cache = _dans(CACHE, cle)
     if en_cache is None:
         return Response(status_code=404)

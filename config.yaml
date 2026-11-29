@@ -88,6 +88,9 @@ redaction:
   # true = le modèle le traduit (un appel par extrait, budget 20 s). Mesuré le 29/11 sans carte
   # graphique : qwen2.5:7b ne finit pas un extrait en 15 s, la réponse attendait 15 à 29 s pour rien.
   traduire_extraits: false
+  # Reformulation finale par le modèle (langue/reformuler.py) : question + réponse du code en contexte,
+  # liens / nombres / langue contrôlés, sinon la réponse du code reste. false = désactivée.
+  reformuler: true
 
 agent:
   # Vitesse (mesuré le 27/11 sur un PC sans carte graphique : 72 à 84 s par question avant).
